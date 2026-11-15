@@ -1,0 +1,46 @@
+name: Deploy to Hostinger
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hostinger-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: hostinger
+      url: https://gym-app.srv2151906.hstgr.cloud/
+    steps:
+      - name: Configure SSH and deploy the commit
+        shell: bash
+        env:
+          DEPLOY_KEY: ${{ secrets.HOSTINGER_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.HOSTINGER_KNOWN_HOSTS }}
+          DEPLOY_HOST: ${{ secrets.HOSTINGER_HOST }}
+        run: |
+          set -euo pipefail
+          : "${DEPLOY_KEY:?Add the HOSTINGER_SSH_KEY repository secret}"
+          : "${KNOWN_HOSTS:?Add the HOSTINGER_KNOWN_HOSTS repository secret}"
+          : "${DEPLOY_HOST:?Add the HOSTINGER_HOST repository secret}"
+          [[ "$DEPLOY_HOST" =~ ^[a-zA-Z0-9.-]+$ ]]
+          umask 077
+          ssh_dir=$(mktemp -d)
+          trap 'rm -rf "$ssh_dir"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          ssh -i "$ssh_dir/key" -p 22 \
+            -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$ssh_dir/known_hosts" \
+            -o ConnectTimeout=20 -o ServerAliveInterval=30 \
+            "jonas@$DEPLOY_HOST" "deploy $GITHUB_SHA"

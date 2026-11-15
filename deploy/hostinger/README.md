@@ -1,0 +1,168 @@
+# Automatic Hostinger deployment
+
+Every push to `main` triggers **Deploy to Hostinger**. The VPS fetches that commit, builds the
+root-hosted app, recreates only the existing LiftNotes service, and checks its HTTPS response. If
+startup or the check fails, it restores the previous image and reports a failed deployment.
+Superseded commits are skipped. GitHub Pages continues to deploy separately.
+
+The target is `https://gym-app.srv2151906.hstgr.cloud/`, using SSH as `jonas` at `2.24.173.56:22`.
+Builds run on the VPS, so no container registry or registry credentials are needed.
+
+## 1. Commit and push these files
+
+Commit the new workflow and the `deploy/hostinger` directory along with `.dockerignore` and
+`.gitattributes`, then push them to `main`. The first workflow run will fail until the setup below
+is complete; that does not change the running app. BMad files are independent of deployment.
+
+## 2. Install the deployment commands on the VPS
+
+These instructions assume the app is already running in Docker Manager with a Compose **service
+named `liftnotes`**, using `image: liftnotes:local` and `pull_policy: never`, as in the initial
+setup. The project name may have a Hostinger-generated suffix; the script discovers it
+automatically.
+
+In your normal VPS terminal:
+
+```bash
+cd /opt/liftnotes/source
+git pull --ff-only origin main
+sudo install -o root -g root -m 755 deploy/hostinger/deploy.sh /usr/local/sbin/liftnotes-deploy
+sudo install -o root -g root -m 755 deploy/hostinger/deploy-ssh.sh /usr/local/sbin/liftnotes-deploy-ssh
+```
+
+Allow the deployment command to run without an interactive sudo password:
+
+```bash
+printf '%s\n' 'jonas ALL=(root) NOPASSWD: /usr/local/sbin/liftnotes-deploy' > /tmp/liftnotes-sudoers
+sudo visudo -cf /tmp/liftnotes-sudoers
+```
+
+Only if that reports a successful validation:
+
+```bash
+sudo install -o root -g root -m 440 /tmp/liftnotes-sudoers /etc/sudoers.d/liftnotes-deploy
+rm /tmp/liftnotes-sudoers
+```
+
+Confirm `git`, `curl`, Docker Compose, `flock`, and `runuser` are installed:
+
+```bash
+command -v git curl flock runuser
+sudo docker compose version
+```
+
+The source checkout must belong to `jonas` and contain no tracked local edits. The script keeps it
+on the deployed commit in detached HEAD mode. It uses the Compose files recorded by Docker Manager
+and does not replace their routing settings. Leave those files in place.
+
+## 3. Create a dedicated SSH key on your Windows computer
+
+In **Windows PowerShell**:
+
+```powershell
+New-Item -ItemType Directory -Force "$env:USERPROFILE\.ssh" | Out-Null
+ssh-keygen -t ed25519 -C "liftnotes-github-actions" -f "$env:USERPROFILE\.ssh\liftnotes_actions"
+```
+
+Press Enter twice for an empty passphrase, which allows unattended deployment. If the file already
+exists, do not overwrite it; use the existing deployment key or choose another filename.
+
+Print its **public** key:
+
+```powershell
+Get-Content "$env:USERPROFILE\.ssh\liftnotes_actions.pub"
+```
+
+On the **VPS**, run:
+
+```bash
+mkdir -p ~/.ssh
+chmod 700 ~/.ssh
+nano ~/.ssh/authorized_keys
+```
+
+Append one line, replacing `PASTE_PUBLIC_KEY_HERE` with the complete `ssh-ed25519 ...` public key:
+
+```text
+restrict,command="/usr/local/sbin/liftnotes-deploy-ssh" PASTE_PUBLIC_KEY_HERE
+```
+
+Save with Ctrl+O, Enter, then exit with Ctrl+X. Preserve any existing key entries. Then run:
+
+```bash
+chmod 600 ~/.ssh/authorized_keys
+```
+
+This key can request deployments only. It cannot open an interactive shell or forward ports.
+Deployment itself can build code from this repository, so keep the private key in GitHub secrets.
+
+## 4. Add three GitHub repository secrets
+
+Open [repository Actions secrets](https://github.com/JonasLechner/gym-app/settings/secrets/actions)
+and choose **New repository secret** for each entry:
+
+| Name                    | Value                                                           |
+| ----------------------- | --------------------------------------------------------------- |
+| `HOSTINGER_HOST`        | `2.24.173.56`                                                   |
+| `HOSTINGER_SSH_KEY`     | The entire private key, including BEGIN and END lines           |
+| `HOSTINGER_KNOWN_HOSTS` | The host-key line obtained below from your trusted VPS terminal |
+
+To copy the private key to your Windows clipboard without printing it:
+
+```powershell
+Get-Content -Raw "$env:USERPROFILE\.ssh\liftnotes_actions" | Set-Clipboard
+```
+
+Paste it directly into GitHub's `HOSTINGER_SSH_KEY` secret. Do not commit it or send it in chat.
+
+For `HOSTINGER_KNOWN_HOSTS`, run this in your existing trusted **VPS terminal** and copy its output:
+
+```bash
+sudo awk '{print "2.24.173.56 " $1 " " $2}' /etc/ssh/ssh_host_ed25519_key.pub
+```
+
+This is the server's public host key, not a private key. Strict host verification stays enabled.
+
+GitHub documents the secret settings in
+[Using secrets in GitHub Actions](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets).
+
+## 5. Run the first deployment
+
+Open [GitHub Actions](https://github.com/JonasLechner/gym-app/actions), select **Deploy to
+Hostinger**, then **Run workflow** on `main`. Follow its logs. Subsequent pushes to `main` deploy
+automatically.
+
+Verify the release in a browser at:
+
+```text
+https://gym-app.srv2151906.hstgr.cloud/deployment.txt
+```
+
+It should show the full deployed commit SHA. Open the app online, allow its offline cache to
+download, then close all LiftNotes tabs and app windows and reopen them to activate the update.
+Workout data remains in browser storage.
+
+## Maintenance and troubleshooting
+
+- **Permission denied (publickey):** verify the complete public key was appended for user `jonas`,
+  the permissions above, and that GitHub has the matching private key.
+- **Host key verification failed:** check the host-key secret against the VPS console, especially
+  after rebuilding the VPS. Do not disable verification.
+- **sudo requires a password:** validate `/etc/sudoers.d/liftnotes-deploy` with `sudo visudo -cf`.
+- **Missing Compose metadata or service:** the script expects the existing Docker Manager service to
+  be named `liftnotes`. The project name itself can differ.
+- **Local modifications:** inspect `git status` in `/opt/liftnotes/source`; preserve or commit edits
+  before retrying. The script does not discard local edits.
+- **Health check failed:** the script checks the real hostname over local Traefik with certificate
+  verification. Check Traefik routing, HTTPS, and the LiftNotes container logs. A failed update is
+  reported even after a successful rollback.
+- **Disk usage:** commit-tagged images are retained for inspection and rollback. Monitor VPS disk
+  usage and remove older unused LiftNotes image tags as needed.
+- **Changes to deployment shell scripts:** after reviewing changes, reinstall the two scripts using
+  the `sudo install` commands in step 2. Root-owned installed scripts are not self-updated.
+- **Manual deployment:** use `sudo /usr/local/sbin/liftnotes-deploy FULL_COMMIT_SHA` on the VPS. For
+  manual source maintenance after the first automatic deployment, use `git fetch origin main`
+  followed by `git checkout --detach origin/main` instead of plain `git pull`.
+
+The workflow serializes deployments. Recreating the container causes a brief interruption; this
+setup does not provide zero-downtime deployment. GitHub Actions must be able to reach VPS port 22.

@@ -1,0 +1,10 @@
+.git
+.github
+node_modules
+.expo
+dist
+dist-test
+_bmad
+_bmad-output
+.env*
+*.log

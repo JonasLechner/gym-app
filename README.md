@@ -45,6 +45,12 @@ restoration stops and requires a fresh safety copy. A successful restore is repo
 storage has finished writing. Supported older backups receive explicit legacy defaults; same-day
 sessions follow the lossless merge policy below.
 
+## Hostinger deployment
+
+For automatic deployment to the Hostinger VPS on pushes to `main`, follow the
+[one-time setup instructions](deploy/hostinger/README.md). The VPS build serves the app at `/`; the
+separate GitHub Pages build keeps `/gym-app/`.
+
 ## Development
 
 ```bash
