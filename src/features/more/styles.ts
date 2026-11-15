@@ -109,15 +109,6 @@ export const fs = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderColor: C.line,
   },
-  stepper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 18,
-    backgroundColor: C.raised,
-    borderRadius: 9,
-    padding: 8,
-  },
-  stepValue: { color: C.text, fontWeight: '800', minWidth: 42, textAlign: 'center' },
   menu: {
     minHeight: 66,
     flexDirection: 'row',

@@ -23,7 +23,6 @@ const data = (id: string): AppData => ({
   routines: [],
   customCategories: [],
   settings: {
-    restSeconds: 120,
     timerEnabled: true,
     backupAfterWorkout: true,
     exerciseDefaultsVersion: 1,

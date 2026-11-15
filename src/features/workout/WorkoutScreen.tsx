@@ -27,6 +27,8 @@ import { useExerciseOrderScroll } from '../../useExerciseOrderScroll';
 import { DatePickerModal, ExerciseMoveButtons, ExercisePicker } from './components';
 import { ExerciseHistoryScreen } from '../exercises/ExerciseHistoryScreen';
 import { exerciseSetRecords } from './exerciseRecords';
+import { RestTimer } from './RestTimer';
+import type { RestTimerController } from '../../useRestTimer';
 import {
   completedCopySources,
   moveExercise,
@@ -282,7 +284,13 @@ function CopyWorkoutModal({
   );
 }
 
-export function WorkoutScreen({ onSaved }: { onSaved: () => void }) {
+export function WorkoutScreen({
+  onSaved,
+  restTimer,
+}: {
+  onSaved: () => void;
+  restTimer: RestTimerController;
+}) {
   const { data, saveWorkout, deleteWorkout } = useStore();
   const persistWorkout = useWorkoutPersistence();
   const initialWorkout = data.workouts.find((w) => w.date === today());
@@ -303,8 +311,6 @@ export function WorkoutScreen({ onSaved }: { onSaved: () => void }) {
   const [copyPicker, setCopyPicker] = useState(false);
   const [historyExercise, setHistoryExercise] = useState<ExerciseDefinition | null>(null);
   const [datePicker, setDatePicker] = useState(false);
-  const [timer, setTimer] = useState<number | null>(null);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const draftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingDraftRef = useRef<Workout | null>(null);
   const mountedRef = useRef(true);
@@ -343,7 +349,6 @@ export function WorkoutScreen({ onSaved }: { onSaved: () => void }) {
         mountedRef.current = false;
         document.removeEventListener('visibilitychange', onHidden);
         window.removeEventListener('pagehide', onPageHide);
-        if (timerRef.current) clearInterval(timerRef.current);
         flushDraft();
       };
     }
@@ -353,7 +358,6 @@ export function WorkoutScreen({ onSaved }: { onSaved: () => void }) {
     return () => {
       mountedRef.current = false;
       subscription.remove();
-      if (timerRef.current) clearInterval(timerRef.current);
       flushDraft();
     };
   }, []);
@@ -484,6 +488,7 @@ export function WorkoutScreen({ onSaved }: { onSaved: () => void }) {
   const selectTrainingDate = (nextDate: string) => {
     flushDraft();
     if (nextDate === dateRef.current) return;
+    restTimer.stop();
     const existing = data.workouts.find((w) => w.date === nextDate);
     const next =
       existing?.exercises.map((e) => ({ ...e, sets: e.sets.map((set) => ({ ...set })) })) ?? [];
@@ -493,22 +498,6 @@ export function WorkoutScreen({ onSaved }: { onSaved: () => void }) {
     setDate(nextDate);
     setEditingWorkoutId(workoutIdRef.current);
     setEntries(next);
-  };
-  const startTimer = () => {
-    if (!data.settings.timerEnabled) return;
-    if (timerRef.current) clearInterval(timerRef.current);
-    setTimer(data.settings.restSeconds);
-    timerRef.current = setInterval(
-      () =>
-        setTimer((v) => {
-          if (v === null || v <= 1) {
-            if (timerRef.current) clearInterval(timerRef.current);
-            return null;
-          }
-          return v - 1;
-        }),
-      1000,
-    );
   };
   const applyCopiedWorkout = (copied: ExerciseEntry[]) => {
     const finish = async (mode: 'replace' | 'merge') => {
@@ -595,6 +584,7 @@ export function WorkoutScreen({ onSaved }: { onSaved: () => void }) {
     setEditingWorkoutId(null);
     onSaved();
   };
+  const activeTimer = restTimer.session?.workoutId === editingWorkoutId ? restTimer.session : null;
   return (
     <View style={s.flex}>
       <ScrollView
@@ -631,16 +621,12 @@ export function WorkoutScreen({ onSaved }: { onSaved: () => void }) {
           </View>
           <Ionicons name="chevron-forward" size={18} color={C.muted} />
         </Pressable>
-        {timer !== null && (
-          <View style={fs.timer}>
-            <Ionicons name="timer" size={20} color={C.blue} />
-            <Text style={fs.timerText}>
-              REST {Math.floor(timer / 60)}:{String(timer % 60).padStart(2, '0')}
-            </Text>
-            <Pressable onPress={() => setTimer(null)}>
-              <Ionicons name="close" size={20} color={C.muted} />
-            </Pressable>
-          </View>
+        {activeTimer && (
+          <RestTimer
+            startedAt={activeTimer.startedAt}
+            onReset={() => restTimer.reset(activeTimer.workoutId)}
+            onStop={restTimer.stop}
+          />
         )}
         {entries.length === 0 && (
           <Empty
@@ -793,7 +779,7 @@ export function WorkoutScreen({ onSaved }: { onSaved: () => void }) {
                 style={s.addSet}
                 onPress={() => {
                   addSet(ei);
-                  startTimer();
+                  if (workoutIdRef.current) restTimer.reset(workoutIdRef.current);
                 }}
               >
                 <Ionicons name="add" size={18} color={C.blue} />

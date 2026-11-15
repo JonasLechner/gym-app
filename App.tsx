@@ -11,6 +11,7 @@ import { HistoryScreen } from './src/features/history/HistoryScreen';
 import { MoreScreen } from './src/features/more/MoreScreen';
 import { ProgressScreen } from './src/features/progress/ProgressScreen';
 import { WorkoutScreen } from './src/features/workout/WorkoutScreen';
+import { useRestTimer } from './src/useRestTimer';
 
 type Tab = 'Workout' | 'History' | 'Exercises' | 'Progress' | 'More';
 const tabIcons: Record<Tab, keyof typeof Ionicons.glyphMap> = {
@@ -21,8 +22,9 @@ const tabIcons: Record<Tab, keyof typeof Ionicons.glyphMap> = {
   More: 'ellipsis-horizontal',
 };
 function Shell() {
-  const { ready } = useStore();
+  const { ready, data } = useStore();
   const [tab, setTab] = useState<Tab>('Workout');
+  const restTimer = useRestTimer(ready && data.settings.timerEnabled);
   if (!ready)
     return (
       <View style={[s.screen, s.center]}>
@@ -32,7 +34,15 @@ function Shell() {
   return (
     <SafeAreaView style={s.screen}>
       <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        {tab === 'Workout' && <WorkoutScreen onSaved={() => setTab('History')} />}
+        {tab === 'Workout' && (
+          <WorkoutScreen
+            restTimer={restTimer}
+            onSaved={() => {
+              restTimer.stop();
+              setTab('History');
+            }}
+          />
+        )}
         {tab === 'History' && <HistoryScreen />}
         {tab === 'Exercises' && <ExercisesScreen />}
         {tab === 'Progress' && <ProgressScreen />}

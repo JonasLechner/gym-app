@@ -207,6 +207,8 @@ export function validateBackup(input: unknown): AppData {
     settings.nextBackupSlot !== 'B'
   )
     fail('settings.nextBackupSlot', 'must be A or B.');
+  if (settings.restSeconds !== undefined)
+    number(settings.restSeconds, 'settings.restSeconds', 1, true);
   const lastBackupAt = optionalText(settings.lastBackupAt, 'settings.lastBackupAt');
   if (lastBackupAt !== undefined && !Number.isFinite(Date.parse(lastBackupAt)))
     fail('settings.lastBackupAt', 'must be a valid timestamp.');
@@ -216,7 +218,6 @@ export function validateBackup(input: unknown): AppData {
     routines,
     customCategories,
     settings: {
-      restSeconds: number(settings.restSeconds, 'settings.restSeconds', 1, true),
       timerEnabled: boolean(settings.timerEnabled, 'settings.timerEnabled'),
       backupAfterWorkout: boolean(settings.backupAfterWorkout, 'settings.backupAfterWorkout'),
       exerciseDefaultsVersion:

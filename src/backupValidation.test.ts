@@ -24,7 +24,6 @@ const valid = (): AppData => ({
   routines: [{ id: 'routine', name: 'A', exerciseIds: ['definition'] }],
   customCategories: [{ id: 'category', name: 'Custom', color: '#abcdef' }],
   settings: {
-    restSeconds: 120,
     timerEnabled: true,
     backupAfterWorkout: true,
     exerciseDefaultsVersion: 1,

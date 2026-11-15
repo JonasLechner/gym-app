@@ -30,7 +30,6 @@ export type ExerciseDefinition = {
 export type CustomCategory = { id: string; name: string; color: string };
 export type Routine = { id: string; name: string; exerciseIds: string[] };
 export type Settings = {
-  restSeconds: number;
   timerEnabled: boolean;
   backupAfterWorkout: boolean;
   lastBackupAt?: string;

@@ -25,7 +25,6 @@ const data = (workouts: Workout[]): AppData => ({
   routines: [],
   customCategories: [],
   settings: {
-    restSeconds: 120,
     timerEnabled: true,
     backupAfterWorkout: true,
     exerciseDefaultsVersion: 1,

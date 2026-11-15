@@ -64,7 +64,6 @@ const DEFAULT_EXERCISES: [string, string][] = [
   ['Unilateral Triceps Extension', 'Triceps'],
 ];
 const DEFAULT_SETTINGS: AppData['settings'] = {
-  restSeconds: 120,
   timerEnabled: true,
   backupAfterWorkout: true,
   exerciseDefaultsVersion: EXERCISE_DEFAULTS_VERSION,
@@ -127,8 +126,9 @@ export function normalizeAppData(raw: Partial<AppData>, newId: () => string): Ap
     ...raw.settings,
     exerciseDefaultsVersion: EXERCISE_DEFAULTS_VERSION,
   };
-  // Older installations still contain the retired rotation setting.
+  // Older installations still contain retired rotation/countdown settings.
   delete (settings as AppData['settings'] & { nextBackupSlot?: unknown }).nextBackupSlot;
+  delete (settings as AppData['settings'] & { restSeconds?: unknown }).restSeconds;
   return {
     ...raw,
     workouts,

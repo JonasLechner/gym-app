@@ -224,33 +224,16 @@ export function MoreScreen() {
         <Text style={fs.sectionLabel}>TIMER</Text>
         <View style={s.card}>
           <View style={fs.setting}>
-            <View>
-              <Text style={s.rowTitle}>Rest timer</Text>
-              <Text style={s.rowSub}>Starts when a set is added</Text>
+            <View style={{ flex: 1, paddingRight: 12 }}>
+              <Text style={s.rowTitle}>Count-up rest timer</Text>
+              <Text style={s.rowSub}>Starts at 0:00 with each Add Set. Reset starts it over.</Text>
             </View>
             <Switch
+              accessibilityLabel="Enable count-up rest timer"
               value={data.settings.timerEnabled}
               onValueChange={(v) => updateSettings({ timerEnabled: v })}
               trackColor={{ true: C.blue }}
             />
-          </View>
-          <View style={fs.setting}>
-            <Text style={s.rowTitle}>Duration</Text>
-            <View style={fs.stepper}>
-              <Pressable
-                onPress={() =>
-                  updateSettings({ restSeconds: Math.max(15, data.settings.restSeconds - 15) })
-                }
-              >
-                <Ionicons name="remove" size={20} color={C.blue} />
-              </Pressable>
-              <Text style={fs.stepValue}>{data.settings.restSeconds}s</Text>
-              <Pressable
-                onPress={() => updateSettings({ restSeconds: data.settings.restSeconds + 15 })}
-              >
-                <Ionicons name="add" size={20} color={C.blue} />
-              </Pressable>
-            </View>
           </View>
         </View>
         <Text style={fs.sectionLabel}>ROUTINES</Text>

@@ -25,7 +25,6 @@ const fixture = (): AppData => ({
   routines: [],
   customCategories: [],
   settings: {
-    restSeconds: 120,
     timerEnabled: true,
     backupAfterWorkout: true,
     exerciseDefaultsVersion: 1,
@@ -36,7 +35,7 @@ test('exercise edits use latest persisted data, preserving unrelated changes', a
   const stale = fixture();
   const latest = fixture();
   latest.workouts.push({ id: 'newer', date: '2026-01-02', draft: true, exercises: [] });
-  latest.settings.restSeconds = 180;
+  latest.settings.timerEnabled = false;
   const writes: [string, string][] = [];
   const next = await writeEditedExercise(stale, original, changes, {
     getItem: async (key) => {
@@ -48,7 +47,7 @@ test('exercise edits use latest persisted data, preserving unrelated changes', a
     },
   });
   assert.equal(next.workouts.length, 2);
-  assert.equal(next.settings.restSeconds, 180);
+  assert.equal(next.settings.timerEnabled, false);
   assert.equal(next.workouts[0]?.exercises[0]?.name, 'My Bench');
   assert.deepEqual(writes, [[DATA_STORAGE_KEY, JSON.stringify(next)]]);
   assert.deepEqual(stale, fixture());

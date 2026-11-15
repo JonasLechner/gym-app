@@ -39,7 +39,6 @@ const fixture = (): AppData => ({
   routines: [{ id: 'routine', name: 'A', exerciseIds: ['squat'] }],
   customCategories: [],
   settings: {
-    restSeconds: 120,
     timerEnabled: true,
     backupAfterWorkout: true,
     exerciseDefaultsVersion: 1,

@@ -19,7 +19,6 @@ const data = (): AppData => ({
   routines: [],
   customCategories: [],
   settings: {
-    restSeconds: 120,
     timerEnabled: true,
     backupAfterWorkout: true,
     exerciseDefaultsVersion: 1,
@@ -145,7 +144,7 @@ test('web snapshot is authoritative except for relevant categories created in th
   ];
   const snapshot = data();
   snapshot.workouts = [workout(), workout('other-tab', '2026-01-01')];
-  snapshot.settings.restSeconds = 180;
+  snapshot.settings.timerEnabled = false;
   const before = structuredClone(snapshot);
   const result = workoutStoreState(original, workout(), snapshot, unexpectedId);
   assert.equal(result.workouts, snapshot.workouts);
@@ -160,7 +159,7 @@ test('web persistence reads latest storage instead of overwriting unrelated chan
   const stale = data();
   const latest = data();
   latest.workouts = [workout('other-tab', '2026-01-01')];
-  latest.settings.restSeconds = 180;
+  latest.settings.timerEnabled = false;
   const writes: [string, string][] = [];
   const result = persistWorkoutOnWeb(stale, workout(), {
     getItem: (key) => {
@@ -172,19 +171,19 @@ test('web persistence reads latest storage instead of overwriting unrelated chan
     },
   });
   assert.equal(result.workouts.length, 2);
-  assert.equal(result.settings.restSeconds, 180);
+  assert.equal(result.settings.timerEnabled, false);
   assert.deepEqual(writes, [[DATA_STORAGE_KEY, JSON.stringify(result)]]);
   assert.equal(stale.workouts.length, 0);
 });
 
 test('only absent storage uses the in-memory state', () => {
   const original = data();
-  original.settings.restSeconds = 90;
+  original.settings.timerEnabled = false;
   const result = persistWorkoutOnWeb(original, workout(), {
     getItem: () => null,
     setItem: () => {},
   });
-  assert.equal(result.settings.restSeconds, 90);
+  assert.equal(result.settings.timerEnabled, false);
   assert.equal(result.workouts[0]?.draft, true);
   assert.equal(result.workouts[0]?.note, 'Keep this note');
 });
