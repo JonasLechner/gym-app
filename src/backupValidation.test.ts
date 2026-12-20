@@ -55,6 +55,11 @@ test('account import separates new, duplicate, differing, and unmatched workouts
   const changed = valid();
   changed.workouts[0]!.note = 'Different note';
   assert.equal(planAccountImport(changed, workspace, id).conflicts.length, 1);
+  workspace.exercises[0]!.aliases = ['Old Bench'];
+  changed.workouts[0]!.exercises[0]!.name = 'Old Bench';
+  const renamed = planAccountImport(changed, workspace, id);
+  assert.equal(renamed.conflicts[0]?.incoming.exercises[0]?.exercise_id, 'account-bench');
+  assert.equal(renamed.blocked.length, 0);
   changed.workouts[0]!.exercises[0]!.name = 'Unknown';
   assert.deepEqual(planAccountImport(changed, workspace, id).blocked, [
     { date: '2026-01-01', exerciseNames: ['Unknown'] },

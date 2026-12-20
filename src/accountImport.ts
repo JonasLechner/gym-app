@@ -24,7 +24,15 @@ function content(workout: WorkoutVersion) {
 export function planAccountImport(input: unknown, workspace: Workspace, newId: () => string) {
   const backup = validateBackup(input);
   const definitions = new Map<string, string>();
-  for (const { id, value } of workspace.exercises) definitions.set(exerciseNameKey(value.name), id);
+  for (const { id, value, aliases } of workspace.exercises) {
+    for (const name of [value.name, ...(aliases ?? [])]) {
+      const key = exerciseNameKey(name);
+      const prior = definitions.get(key);
+      if (prior !== undefined && prior !== id)
+        throw new Error(`Ambiguous account exercise name: ${name}`);
+      definitions.set(key, id);
+    }
+  }
   const days = new Map(workspace.workouts.map((item) => [item.value.training_date, item]));
   const additions: WorkoutVersion[] = [];
   const conflicts: { current: Workspace['workouts'][number]; incoming: WorkoutVersion }[] = [];

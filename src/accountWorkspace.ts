@@ -3,7 +3,7 @@ import type { ExerciseVersion, SyncCommand, WorkoutVersion } from './accountSync
 type Item<T> = { id: string; revision: string; value: T };
 export type Workspace = {
   workouts: Item<WorkoutVersion>[];
-  exercises: Item<ExerciseVersion>[];
+  exercises: (Item<ExerciseVersion> & { aliases?: string[] })[];
   labels: { exercises: Record<string, string>; categories: Record<string, string> };
 };
 
@@ -45,6 +45,12 @@ export function decodeAccountWorkspace(value: unknown): Workspace {
   const exercises = rows(snapshot.exercises).map((row) => ({
     id: text(row.id),
     revision: revision(row.revision),
+    aliases:
+      row.aliases === undefined
+        ? []
+        : Array.isArray(row.aliases)
+          ? row.aliases.map(text)
+          : invalid(),
     value: {
       name: text(row.name),
       category_id: text(row.category_id),
