@@ -35,6 +35,7 @@
   "devDependencies": {
     "@types/papaparse": "^5.3.16",
     "@types/react": "~19.1.10",
+    "fake-indexeddb": "6.2.9",
     "prettier": "3.6.2",
     "typescript": "~5.9.2"
   },

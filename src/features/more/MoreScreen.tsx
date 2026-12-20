@@ -23,6 +23,7 @@ import { C } from '../../theme';
 import type { AppData, Routine } from '../../types';
 import { confirmAction, Header, showAlert, WeightInput } from '../../ui';
 import { RestoreBackupModal } from './RestoreBackupModal';
+import { AccountSyncScreen } from './AccountSyncScreen';
 import { PersonalRecordsScreen } from '../records/PersonalRecordsScreen';
 
 function PlateLoadCard({ title, load }: { title: string; load: PlateLoad }) {
@@ -160,6 +161,8 @@ export function MoreScreen() {
   const [routineName, setRoutineName] = useState('');
   const [plateCalculator, setPlateCalculator] = useState(false);
   const [showRecords, setShowRecords] = useState(false);
+  const [showSync, setShowSync] = useState(false);
+  const syncPreview = Platform.OS === 'web' && process.env.EXPO_PUBLIC_ACCOUNT_SYNC_PREVIEW === '1';
   const [restoreCandidate, setRestoreCandidate] = useState<AppData | null>(null);
   const importFile = async () => {
     try {
@@ -217,6 +220,7 @@ export function MoreScreen() {
     setRoutineName('');
   };
   if (showRecords) return <PersonalRecordsScreen onBack={() => setShowRecords(false)} />;
+  if (syncPreview && showSync) return <AccountSyncScreen onBack={() => setShowSync(false)} />;
   return (
     <>
       <ScrollView contentContainerStyle={s.content}>
@@ -310,6 +314,16 @@ export function MoreScreen() {
             onPress={restore}
           />
         </View>
+        {syncPreview && (
+          <View style={s.card}>
+            <Menu
+              icon="cloud-outline"
+              title="Account sync preview"
+              sub="Inspect queued changes and conflicts"
+              onPress={() => setShowSync(true)}
+            />
+          </View>
+        )}
         <Text style={fs.sectionLabel}>TOOLS</Text>
         <View style={s.card}>
           <Menu

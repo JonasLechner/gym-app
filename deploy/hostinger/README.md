@@ -12,7 +12,7 @@ Builds run on the VPS, so no container registry or registry credentials are need
 
 Commit the new workflow and the `deploy/hostinger` directory along with `.dockerignore` and
 `.gitattributes`, then push them to `main`. The first workflow run will fail until the setup below
-is complete; that does not change the running app. BMad files are independent of deployment.
+is complete; that does not change the running app.
 
 ## 2. Install the deployment commands on the VPS
 

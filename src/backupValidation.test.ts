@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { backupSummary, validateBackup } from './backupValidation';
+import { planAccountImport } from './accountImport';
+import type { Workspace } from './accountWorkspace';
 import type { AppData } from './types';
 
 const valid = (): AppData => ({
@@ -29,6 +31,34 @@ const valid = (): AppData => ({
     exerciseDefaultsVersion: 1,
     lastBackupAt: '2026-01-01T10:00:00.000Z',
   },
+});
+
+test('account import separates new, duplicate, differing, and unmatched workouts', () => {
+  const workspace: Workspace = {
+    workouts: [],
+    exercises: [
+      {
+        id: 'account-bench',
+        revision: '1',
+        value: { name: 'Bench', category_id: 'chest', archived: false },
+      },
+    ],
+    labels: { exercises: {}, categories: {} },
+  };
+  let sequence = 0;
+  const id = () => String(++sequence);
+  const first = planAccountImport(valid(), workspace, id);
+  const incoming = first.additions[0]!;
+  assert.equal(incoming.exercises[0]?.exercise_id, 'account-bench');
+  workspace.workouts.push({ id: 'existing', revision: '1', value: incoming });
+  assert.equal(planAccountImport(valid(), workspace, id).duplicates, 1);
+  const changed = valid();
+  changed.workouts[0]!.note = 'Different note';
+  assert.equal(planAccountImport(changed, workspace, id).conflicts.length, 1);
+  changed.workouts[0]!.exercises[0]!.name = 'Unknown';
+  assert.deepEqual(planAccountImport(changed, workspace, id).blocked, [
+    { date: '2026-01-01', exerciseNames: ['Unknown'] },
+  ]);
 });
 
 test('valid backups round-trip without changing values or mutating the source', () => {
