@@ -1,7 +1,12 @@
 import React, { useState } from 'react';
 import { Switch, Text, TextInput, View } from 'react-native';
 import type { QueuedCommand, SyncCommand } from '../../accountSync';
-import { exerciseEdit, workoutNoteEdit, type Workspace } from '../../accountWorkspace';
+import {
+  createAccountExercise,
+  exerciseEdit,
+  workoutNoteEdit,
+  type Workspace,
+} from '../../accountWorkspace';
 import { s } from '../../styles';
 import { Button } from '../../ui';
 import { AccountWorkoutScreen } from './AccountWorkoutScreen';
@@ -27,6 +32,8 @@ export function WorkspaceEditor({
     null,
   );
   const [logWorkout, setLogWorkout] = useState(false);
+  const [creatingExercise, setCreatingExercise] = useState(false);
+  const [categoryId, setCategoryId] = useState('');
   const [text, setText] = useState('');
   const [archived, setArchived] = useState(false);
   const [error, setError] = useState('');
@@ -164,6 +171,79 @@ export function WorkspaceEditor({
         );
       })}
       <Text style={s.overline}>ACCOUNT EXERCISES</Text>
+      {creatingExercise ? (
+        <View style={s.card}>
+          <Text style={s.cardTitle}>New account exercise</Text>
+          <TextInput
+            style={s.input}
+            accessibilityLabel="Exercise name"
+            value={text}
+            onChangeText={setText}
+            editable={!busy}
+          />
+          <Text style={s.rowSub}>Choose a category</Text>
+          {Object.entries(workspace.labels.categories).map(([id, name]) => (
+            <Button
+              key={id}
+              label={categoryId === id ? `${name} (selected)` : name}
+              kind="ghost"
+              disabled={busy}
+              onPress={() => setCategoryId(id)}
+            />
+          ))}
+          {error ? (
+            <Text style={s.rowSub} accessibilityRole="alert">
+              {error}
+            </Text>
+          ) : null}
+          <Button
+            label="Queue exercise"
+            disabled={busy || !categoryId || !text.trim()}
+            onPress={async () => {
+              try {
+                await save(
+                  createAccountExercise(
+                    workspace,
+                    text,
+                    categoryId,
+                    globalThis.crypto.randomUUID(),
+                    globalThis.crypto.randomUUID(),
+                  ),
+                );
+                setCreatingExercise(false);
+              } catch (reason) {
+                setError(reason instanceof Error ? reason.message : 'Could not queue exercise.');
+              }
+            }}
+          />
+          <Button
+            label="Cancel"
+            kind="ghost"
+            disabled={busy}
+            onPress={() => setCreatingExercise(false)}
+          />
+        </View>
+      ) : (
+        <Button
+          label="New account exercise"
+          disabled={busy}
+          onPress={() => {
+            setText('');
+            setError('');
+            setCategoryId('');
+            setCreatingExercise(true);
+          }}
+        />
+      )}
+      {queued.map(({ command }) =>
+        command.kind === 'exercise' &&
+        command.payload.base_revision === '0' &&
+        !workspace.exercises.some(({ id }) => id === command.payload.exercise_id) ? (
+          <Text key={command.payload.mutation_id} style={s.rowSub}>
+            {command.payload.exercise.name} · New exercise queued
+          </Text>
+        ) : null,
+      )}
       {workspace.exercises.map((item) => {
         const command = pending('exercise', item.id);
         const value = command?.kind === 'exercise' ? command.payload.exercise : item.value;

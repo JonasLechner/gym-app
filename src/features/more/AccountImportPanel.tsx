@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Text, View } from 'react-native';
 import { planAccountImport } from '../../accountImport';
 import type { SyncCommand } from '../../accountSync';
-import { accountWorkoutSave, type Workspace } from '../../accountWorkspace';
+import { accountWorkoutSave, createAccountExercise, type Workspace } from '../../accountWorkspace';
 import { s } from '../../styles';
 import { Button } from '../../ui';
 
@@ -48,6 +48,21 @@ export function AccountImportPanel({
       setStatus(reason instanceof Error ? reason.message : 'Could not queue the import.');
     }
   }
+  async function queueSuggestedExercises() {
+    if (!plan) return;
+    try {
+      const commands = plan.suggestedExercises.map(({ name, categoryId }) =>
+        createAccountExercise(workspace, name, categoryId, uuid(), uuid()),
+      );
+      const count = await enqueue(commands);
+      setPlan(null);
+      setStatus(
+        `${count} of ${commands.length} exercises queued. Upload them, then choose the backup again to recheck blocked workouts.`,
+      );
+    } catch (reason) {
+      setStatus(reason instanceof Error ? reason.message : 'Could not queue missing exercises.');
+    }
+  }
   return (
     <View style={s.card}>
       <Text style={s.cardTitle}>Import workout backup</Text>
@@ -80,6 +95,22 @@ export function AccountImportPanel({
               Missing account exercises:{' '}
               {[...new Set(plan.blocked.flatMap(({ exerciseNames }) => exerciseNames))].join(', ')}
             </Text>
+          )}
+          {plan.suggestedExercises.length > 0 && (
+            <>
+              <Text style={s.rowSub}>Suggested exercises (matched to existing categories):</Text>
+              {plan.suggestedExercises.map(({ name, categoryId }) => (
+                <Text key={name} style={s.rowSub}>
+                  {name} · {workspace.labels.categories[categoryId]}
+                </Text>
+              ))}
+              <Button
+                label="Queue suggested exercises"
+                kind="ghost"
+                disabled={busy}
+                onPress={() => void queueSuggestedExercises()}
+              />
+            </>
           )}
           {plan.additions.length > 0 && (
             <Button label="Queue new workouts" disabled={busy} onPress={() => void queue(false)} />

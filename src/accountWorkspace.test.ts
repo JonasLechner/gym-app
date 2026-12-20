@@ -3,6 +3,7 @@ import test from 'node:test';
 import { clearAccountTabCache, readAccountTabCache, writeAccountTabCache } from './accountTabCache';
 import {
   accountWorkoutSave,
+  createAccountExercise,
   decodeAccountWorkspace,
   exerciseEdit,
   workoutNoteEdit,
@@ -63,6 +64,29 @@ test('account workout note edits retain the snapshot revision, ordered sets, and
     { id: 'second', weight_kg: '102.500000', reps: '5', comment: 'slow' },
   ]);
   assert.equal(item.value.note, null);
+});
+
+test('custom exercise creation uses an existing category and rejects reserved names', () => {
+  const workspace = decodeAccountWorkspace(snapshot);
+  workspace.exercises[0]!.aliases = ['Old Squat'];
+  const command = createAccountExercise(workspace, ' Custom Squat ', 'legs', 'new', 'mutation');
+  assert.deepEqual(command, {
+    kind: 'exercise',
+    payload: {
+      exercise_id: 'new',
+      base_revision: '0',
+      mutation_id: 'mutation',
+      exercise: { name: 'Custom Squat', category_id: 'legs', archived: false, catalog_id: null },
+    },
+  });
+  assert.throws(
+    () => createAccountExercise(workspace, 'old squat', 'legs', 'new', 'mutation'),
+    /reserved/,
+  );
+  assert.throws(
+    () => createAccountExercise(workspace, 'New', 'missing', 'new', 'mutation'),
+    /category/,
+  );
 });
 
 test('exercise edits preserve account exercise identity and can archive or restore', () => {

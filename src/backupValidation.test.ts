@@ -43,7 +43,7 @@ test('account import separates new, duplicate, differing, and unmatched workouts
         value: { name: 'Bench', category_id: 'chest', archived: false },
       },
     ],
-    labels: { exercises: {}, categories: {} },
+    labels: { exercises: {}, categories: { chest: 'Chest' } },
   };
   let sequence = 0;
   const id = () => String(++sequence);
@@ -61,9 +61,11 @@ test('account import separates new, duplicate, differing, and unmatched workouts
   assert.equal(renamed.conflicts[0]?.incoming.exercises[0]?.exercise_id, 'account-bench');
   assert.equal(renamed.blocked.length, 0);
   changed.workouts[0]!.exercises[0]!.name = 'Unknown';
-  assert.deepEqual(planAccountImport(changed, workspace, id).blocked, [
-    { date: '2026-01-01', exerciseNames: ['Unknown'] },
-  ]);
+  const unmatched = planAccountImport(changed, workspace, id);
+  assert.deepEqual(unmatched.suggestedExercises, [{ name: 'Unknown', categoryId: 'chest' }]);
+  changed.workouts[0]!.exercises[0]!.category = 'Unmatched category';
+  assert.deepEqual(planAccountImport(changed, workspace, id).suggestedExercises, []);
+  assert.deepEqual(unmatched.blocked, [{ date: '2026-01-01', exerciseNames: ['Unknown'] }]);
 });
 
 test('valid backups round-trip without changing values or mutating the source', () => {

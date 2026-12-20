@@ -1,3 +1,4 @@
+import { exerciseNameKey } from './exercises';
 import type { Outbox, QueuedCommand, SyncCommand } from './accountSync';
 
 const databaseName = 'liftnotes-account-outbox-v1';
@@ -100,6 +101,19 @@ export function createAccountOutbox(factory: IDBFactory = globalThis.indexedDB):
           if (date && existing.some((item) => trainingDate(item.command) === date)) {
             abort(new Error('An edit for that workout date is already queued.'));
             return;
+          }
+          if (command.kind === 'exercise') {
+            const name = exerciseNameKey(command.payload.exercise.name);
+            if (
+              existing.some(
+                ({ command: prior }) =>
+                  prior.kind === 'exercise' &&
+                  exerciseNameKey(prior.payload.exercise.name) === name,
+              )
+            ) {
+              abort(new Error('That exercise name is already queued.'));
+              return;
+            }
           }
           store.add({ accountId, command });
         };

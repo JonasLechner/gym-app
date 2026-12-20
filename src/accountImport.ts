@@ -37,6 +37,7 @@ export function planAccountImport(input: unknown, workspace: Workspace, newId: (
   const additions: WorkoutVersion[] = [];
   const conflicts: { current: Workspace['workouts'][number]; incoming: WorkoutVersion }[] = [];
   const blocked: { date: string; exerciseNames: string[] }[] = [];
+  const missingCategories = new Map<string, { name: string; categories: Set<string> }>();
   let duplicates = 0;
   const seen = new Set<string>();
   for (const workout of backup.workouts) {
@@ -46,7 +47,16 @@ export function planAccountImport(input: unknown, workspace: Workspace, newId: (
     const missing = new Set<string>();
     const exercises = workout.exercises.map((entry) => {
       const exerciseId = definitions.get(exerciseNameKey(entry.name));
-      if (!exerciseId) missing.add(entry.name);
+      if (!exerciseId) {
+        missing.add(entry.name);
+        const key = exerciseNameKey(entry.name);
+        const found = missingCategories.get(key) ?? {
+          name: entry.name,
+          categories: new Set<string>(),
+        };
+        found.categories.add(exerciseNameKey(entry.category));
+        missingCategories.set(key, found);
+      }
       return {
         id: newId(),
         exercise_id: exerciseId ?? '',
@@ -73,5 +83,12 @@ export function planAccountImport(input: unknown, workspace: Workspace, newId: (
     else if (content(current.value) === content(incoming)) duplicates++;
     else conflicts.push({ current, incoming });
   }
-  return { additions, conflicts, blocked, duplicates };
+  const suggestedExercises = [...missingCategories.values()].flatMap(({ name, categories }) => {
+    if (categories.size !== 1) return [];
+    const matches = Object.entries(workspace.labels.categories).filter(([, label]) =>
+      categories.has(exerciseNameKey(label)),
+    );
+    return matches.length === 1 ? [{ name, categoryId: matches[0]![0] }] : [];
+  });
+  return { additions, conflicts, blocked, duplicates, suggestedExercises };
 }

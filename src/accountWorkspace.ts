@@ -1,3 +1,4 @@
+import { exerciseNameKey } from './exercises';
 import type { ExerciseVersion, SyncCommand, WorkoutVersion } from './accountSync';
 
 type Item<T> = { id: string; revision: string; value: T };
@@ -181,6 +182,35 @@ export function workoutNoteEdit(
       workout: { ...item.value, note },
     },
   };
+}
+
+export function createAccountExercise(
+  workspace: Workspace,
+  name: string,
+  categoryId: string,
+  id: string,
+  mutationId: string,
+): SyncCommand {
+  if (!Object.hasOwn(workspace.labels.categories, categoryId))
+    throw new Error('Choose an account category.');
+  const key = exerciseNameKey(name);
+  if (
+    workspace.exercises.some(({ value, aliases }) =>
+      [value.name, ...(aliases ?? [])].some((candidate) => exerciseNameKey(candidate) === key),
+    )
+  ) {
+    throw new Error('That exercise name is already in use or reserved.');
+  }
+  return exerciseEdit(
+    {
+      id,
+      revision: '0',
+      value: { name, category_id: categoryId, archived: false, catalog_id: null },
+    },
+    name,
+    false,
+    mutationId,
+  );
 }
 
 export function exerciseEdit(
