@@ -23,12 +23,16 @@ export function ExercisePicker({
   visible,
   onClose,
   onPick,
+  accountData,
 }: {
+  accountData?: ReturnType<typeof useStore>['data'];
   visible: boolean;
   onClose: () => void;
   onPick: (e: ExerciseDefinition) => void;
 }) {
-  const { data, addExercise, addCategory } = useStore();
+  const store = useStore();
+  const { addExercise, addCategory } = store;
+  const data = accountData ?? store.data;
   const [query, setQuery] = useState('');
   const [creating, setCreating] = useState(false);
   const [category, setCategory] = useState('Chest');
@@ -44,7 +48,7 @@ export function ExercisePicker({
       `${e.name} ${e.category}`.toLowerCase().includes(query.toLowerCase()),
   );
   const create = () => {
-    if (!query.trim()) return;
+    if (accountData || !query.trim()) return;
     if (customMode) {
       if (!newCategory.trim())
         return Alert.alert('Category required', 'Give the new category a name.');
@@ -71,9 +75,13 @@ export function ExercisePicker({
             <Text style={s.link}>Cancel</Text>
           </Pressable>
           <Text style={s.modalTitle}>Add exercise</Text>
-          <Pressable onPress={() => setCreating(!creating)}>
-            <Ionicons name="add-circle" size={25} color={C.blue} />
-          </Pressable>
+          {accountData ? (
+            <View />
+          ) : (
+            <Pressable onPress={() => setCreating(!creating)}>
+              <Ionicons name="add-circle" size={25} color={C.blue} />
+            </Pressable>
+          )}
         </View>
         <View style={s.search}>
           <Ionicons name="search" size={18} color={C.muted} />
@@ -265,13 +273,16 @@ export function DatePickerModal({
   value,
   onClose,
   onSelect,
+  accountData,
 }: {
+  accountData?: ReturnType<typeof useStore>['data'];
   visible: boolean;
   value: string;
   onClose: () => void;
   onSelect: (date: string) => void;
 }) {
-  const { data } = useStore();
+  const store = useStore();
+  const data = accountData ?? store.data;
   const categoriesByDate = new Map<string, string[]>();
   data.workouts.forEach((w) => {
     const categories = categoriesByDate.get(w.date) ?? [];

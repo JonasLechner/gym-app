@@ -4,6 +4,7 @@ import type { QueuedCommand, SyncCommand } from '../../accountSync';
 import { exerciseEdit, workoutNoteEdit, type Workspace } from '../../accountWorkspace';
 import { s } from '../../styles';
 import { Button } from '../../ui';
+import { AccountWorkoutScreen } from './AccountWorkoutScreen';
 import { AccountWorkoutEditor } from './AccountWorkoutEditor';
 
 type Edit =
@@ -25,6 +26,7 @@ export function WorkspaceEditor({
   const [workoutEditor, setWorkoutEditor] = useState<Workspace['workouts'][number] | 'new' | null>(
     null,
   );
+  const [logWorkout, setLogWorkout] = useState(false);
   const [text, setText] = useState('');
   const [archived, setArchived] = useState(false);
   const [error, setError] = useState('');
@@ -120,6 +122,14 @@ export function WorkspaceEditor({
   return (
     <>
       <Text style={s.overline}>ACCOUNT WORKOUTS</Text>
+      <Button label="Open Workout screen" disabled={busy} onPress={() => setLogWorkout(true)} />
+      {logWorkout && (
+        <AccountWorkoutScreen
+          workspace={workspace}
+          save={save}
+          close={() => setLogWorkout(false)}
+        />
+      )}
       <Button label="New account workout" disabled={busy} onPress={() => setWorkoutEditor('new')} />
       {queued.map(({ command }) =>
         command.kind === 'workout' &&

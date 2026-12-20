@@ -20,7 +20,7 @@ import { s } from '../../styles';
 import { MonthCalendar } from '../../MonthCalendar';
 import { fs } from './styles';
 import { C } from '../../theme';
-import type { ExerciseDefinition, ExerciseEntry, SetEntry, Workout } from '../../types';
+import type { AppData, ExerciseDefinition, ExerciseEntry, SetEntry, Workout } from '../../types';
 import { Button, confirmAction, Empty, fmt, Header, showAlert, WeightInput } from '../../ui';
 import { useWorkoutPersistence } from '../../workoutPersistence';
 import { useExerciseOrderScroll } from '../../useExerciseOrderScroll';
@@ -42,13 +42,14 @@ function CopyWorkoutModal({
   targetDate,
   onClose,
   onCopy,
+  data,
 }: {
+  data: AppData;
   visible: boolean;
   targetDate: string;
   onClose: () => void;
   onCopy: (entries: ExerciseEntry[]) => void;
 }) {
-  const { data } = useStore();
   const eligible = completedCopySources(data.workouts, targetDate);
   const latest = eligible[0]?.date ?? targetDate;
   const [month, setMonth] = useState(latest.slice(0, 7));
@@ -287,11 +288,17 @@ function CopyWorkoutModal({
 export function WorkoutScreen({
   onSaved,
   restTimer,
+  account,
 }: {
+  account?: { data: AppData; save: (workout: Workout) => Promise<void> };
   onSaved: () => void;
   restTimer: RestTimerController;
 }) {
-  const { data, saveWorkout, deleteWorkout } = useStore();
+  const store = useStore();
+  const { saveWorkout, deleteWorkout } = store;
+  const data = account?.data ?? store.data;
+  const accountSaving = useRef(false);
+  const accountDirty = useRef(false);
   const persistWorkout = useWorkoutPersistence();
   const initialWorkout = data.workouts.find((w) => w.date === today());
   const [date, setDate] = useState(today());
@@ -388,6 +395,10 @@ export function WorkoutScreen({
       note: existing?.note,
       draft: existing?.draft ?? true,
     };
+    if (account) {
+      accountDirty.current = true;
+      return;
+    }
     clearDraftTimer();
     pendingDraftRef.current = coalesce ? workout : null;
     if (coalesce) draftTimerRef.current = setTimeout(flushDraft, 250);
@@ -488,6 +499,13 @@ export function WorkoutScreen({
   const selectTrainingDate = (nextDate: string) => {
     flushDraft();
     if (nextDate === dateRef.current) return;
+    if (
+      account &&
+      (accountSaving.current ||
+        (accountDirty.current && !window.confirm('Discard unqueued workout changes?')))
+    )
+      return;
+    accountDirty.current = false;
     restTimer.stop();
     const existing = data.workouts.find((w) => w.date === nextDate);
     const next =
@@ -536,7 +554,7 @@ export function WorkoutScreen({
     ]);
   };
   const removeWorkout = () => {
-    if (!editingWorkoutId) return;
+    if (account || !editingWorkoutId) return;
     confirmAction(
       'Delete workout?',
       'This workout and all of its sets will be permanently deleted.',
@@ -552,11 +570,12 @@ export function WorkoutScreen({
       },
     );
   };
-  const save = async () => {
+  const save = async (draft = false) => {
+    if (accountSaving.current) return;
     const clean = entriesRef.current.filter((e) => e.sets.length);
-    if (!clean.length) {
+    if (!clean.length && !draft) {
       flushDraft();
-      return Alert.alert('Nothing to save', 'Add at least one set.');
+      return showAlert('Nothing to save', 'Add at least one set.');
     }
     clearDraftTimer();
     pendingDraftRef.current = null;
@@ -566,8 +585,24 @@ export function WorkoutScreen({
       date: dateRef.current,
       exercises: clean,
       note: data.workouts.find((w) => w.id === id)?.note,
-      draft: false,
+      draft,
     };
+    if (account) {
+      accountSaving.current = true;
+      try {
+        await account.save(draft ? { ...workout, exercises: entriesRef.current } : workout);
+        accountDirty.current = false;
+        onSaved();
+      } catch (reason) {
+        showAlert(
+          'Could not queue workout',
+          reason instanceof Error ? reason.message : String(reason),
+        );
+      } finally {
+        accountSaving.current = false;
+      }
+      return;
+    }
     const snapshot =
       Platform.OS === 'web' ? persistWorkoutOnWeb(dataRef.current, workout) : undefined;
     const result = await persistWorkout(workout, snapshot);
@@ -595,11 +630,16 @@ export function WorkoutScreen({
         <Header
           title="Workout"
           action={
-            <Pressable onPress={save}>
+            <Pressable onPress={() => void save()}>
               <Text style={s.link}>Finish</Text>
             </Pressable>
           }
         />
+        {account && !data.workouts.find((w) => w.id === editingWorkoutId && !w.draft) && (
+          <Pressable onPress={() => void save(true)}>
+            <Text style={s.link}>Queue draft</Text>
+          </Pressable>
+        )}
         <View style={s.dateStrip}>
           <Text style={s.overline}>TRAINING DATE</Text>
           <Text style={s.bigDate}>{prettyDate(date)}</Text>
@@ -789,7 +829,7 @@ export function WorkoutScreen({
           );
         })}
         <Button label="Add exercise" icon="add" onPress={() => setPicker(true)} />
-        {editingWorkoutId && (
+        {!account && editingWorkoutId && (
           <Button
             kind="danger"
             label="Delete workout"
@@ -798,14 +838,21 @@ export function WorkoutScreen({
           />
         )}
       </ScrollView>
-      <ExercisePicker visible={picker} onClose={() => setPicker(false)} onPick={pick} />
+      <ExercisePicker
+        accountData={account?.data}
+        visible={picker}
+        onClose={() => setPicker(false)}
+        onPick={pick}
+      />
       <CopyWorkoutModal
+        data={data}
         visible={copyPicker}
         targetDate={date}
         onClose={() => setCopyPicker(false)}
         onCopy={applyCopiedWorkout}
       />
       <DatePickerModal
+        accountData={account?.data}
         visible={datePicker}
         value={date}
         onClose={() => setDatePicker(false)}
@@ -820,6 +867,7 @@ export function WorkoutScreen({
         <SafeAreaView style={s.screen}>
           {historyExercise && (
             <ExerciseHistoryScreen
+              accountData={account?.data}
               exercise={historyExercise}
               backLabel="Workout"
               onBack={() => setHistoryExercise(null)}
