@@ -110,11 +110,9 @@ export function HostedWorkout({
     );
   return (
     <AccountWorkoutScreen
-      inline
       workspace={workspace}
       syncStatus={status}
       refreshAccount={refresh}
-      close={() => {}}
       save={save}
     >
       {children}

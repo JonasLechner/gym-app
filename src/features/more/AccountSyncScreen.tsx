@@ -17,7 +17,7 @@ import {
 } from '../../accountSync';
 import { AccountImportPanel } from './AccountImportPanel';
 import type { SyncCommand } from '../../accountSync';
-import { WorkspaceEditor } from './WorkspaceEditor';
+import { exerciseEdit } from '../../accountWorkspace';
 import type { Workspace } from '../../accountWorkspace';
 import type { QueuedCommand } from '../../accountSync';
 import { s } from '../../styles';
@@ -317,39 +317,31 @@ export function AccountSyncScreen({ onBack }: { onBack: () => void }) {
           </View>
         </View>
       ))}
-      {overview && (
-        <WorkspaceEditor
-          key={overview.account.id}
-          workspace={overview.workspace}
-          queued={overview.queued}
-          busy={busy}
-          save={async (command) => {
-            if (running.current) throw new Error('Wait for sync to finish.');
-            running.current = true;
-            setBusy(true);
-            try {
-              const marker = window.localStorage.getItem(accountSessionMarker);
-              await outbox.add(overview.account.id, command);
-              const queued = await outbox.list(overview.account.id);
-              if (marker !== window.localStorage.getItem(accountSessionMarker)) {
-                throw new Error('The active session changed. Sign in again to check the queue.');
-              }
-              if (
-                !queued.some(
-                  (item) => item.command.payload.mutation_id === command.payload.mutation_id,
-                )
-              ) {
-                throw new Error(
-                  'The saved edit is not visible in the offline queue. Your editor has not been closed.',
-                );
-              }
-              setOverview({ ...overview, queued });
-            } finally {
-              running.current = false;
-              setBusy(false);
-            }
-          }}
-        />
+      {overview?.workspace.exercises.some((item) => item.value.archived) && (
+        <View style={s.card}>
+          <Text style={s.cardTitle}>Archived exercises</Text>
+          {overview.workspace.exercises
+            .filter((item) => item.value.archived)
+            .map((item) => {
+              const pending = overview.queued.some(
+                ({ command }) =>
+                  command.kind === 'exercise' && command.payload.exercise_id === item.id,
+              );
+              return (
+                <Button
+                  key={item.id}
+                  kind="ghost"
+                  label={`${pending ? 'Queued' : 'Restore'} · ${item.value.name}`}
+                  disabled={busy || pending}
+                  onPress={() => {
+                    void enqueueImport([
+                      exerciseEdit(item, item.value.name, false, globalThis.crypto.randomUUID()),
+                    ]).catch((reason) => setError(String(reason)));
+                  }}
+                />
+              );
+            })}
+        </View>
       )}
     </ScrollView>
   );
