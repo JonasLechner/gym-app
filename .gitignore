@@ -6,3 +6,11 @@ web-build/
 .DS_Store
 
 dist-test/
+
+# Personal workout exports and server secrets
+FitNotes*.csv
+LiftNotes*backup*.json
+LiftNotes*Backup*.json
+.env*
+*.env
+*.dump
