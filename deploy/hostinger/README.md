@@ -1,6 +1,6 @@
 # Automatic Hostinger deployment
 
-## Account deployment candidate
+## Manual candidate setup (not the automatic runtime)
 
 `accounts.compose.yml` is separate from the automatic deployment. It binds its frontend to
 `127.0.0.1:18083` for smoke testing and does not change public routing. Run it from a checkout of
@@ -19,10 +19,16 @@ strings and that the previous frontend routing can be restored. Do not clear bro
 existing workouts remain in the local-only store and account import requires an explicit action. The
 standard Hostinger and GitHub Pages builds leave the account preview flag off.
 
-Every push to `main` triggers **Deploy to Hostinger**. The VPS fetches that commit, builds the
-root-hosted app, recreates only the existing LiftNotes service, and checks its HTTPS response. If
-startup or the check fails, it restores the previous image and reports a failed deployment.
-Superseded commits are skipped. GitHub Pages continues to deploy separately.
+## Automatic deployment
+
+PRs targeting `main` run checks without deploying. Both deployment workflows require the reusable
+checks workflow (typecheck, application, offline, Hostinger preparation and server tests) on each
+push to `main`. GitHub Pages builds with accounts off. Hostinger builds both images from the exact
+commit using `git archive`, skips superseded revisions and recreates only the account web and API
+services. HTTPS, OAuth redirect status, session rejection and a database read are checked. Failed
+startup or health checks trigger restoration and verification of both previous images. PostgreSQL is
+external; migrations are not automated. Apply compatible schema changes separately before
+deployment.
 
 The target is `https://gym-app.srv2151906.hstgr.cloud/`, using SSH as `jonas` at `2.24.173.56:22`.
 Builds run on the VPS, so no container registry or registry credentials are needed.
@@ -35,16 +41,18 @@ is complete; that does not change the running app.
 
 ## 2. Install the deployment commands on the VPS
 
-These instructions assume the app is already running in Docker Manager with a Compose **service
-named `liftnotes`**, using `image: liftnotes:local` and `pull_policy: never`, as in the initial
-setup. The project name may have a Hostinger-generated suffix; the script discovers it
-automatically.
+These instructions assume an existing `liftnotes-accounts` Compose project with healthy `web` and
+`api` containers, a private database network, and a reviewed, server-only Traefik routing override
+at `/etc/liftnotes/runtime/accounts-public.override.yml`. Keep that directory root-owned and
+mode 700. The deployment command is not a bootstrap script.
 
 In your normal VPS terminal:
 
 ```bash
 cd /opt/liftnotes/source
-git pull --ff-only origin main
+# Use a reviewed checkout of the intended release for installation.
+sudo install -d -m 700 /etc/liftnotes/runtime
+sudo install -m 600 deploy/hostinger/{runtime.compose.yml,nginx.accounts.conf} /etc/liftnotes/runtime/
 sudo install -o root -g root -m 755 deploy/hostinger/deploy.sh /usr/local/sbin/liftnotes-deploy
 sudo install -o root -g root -m 755 deploy/hostinger/deploy-ssh.sh /usr/local/sbin/liftnotes-deploy-ssh
 ```
@@ -70,9 +78,9 @@ command -v git curl flock runuser
 sudo docker compose version
 ```
 
-The source checkout must belong to `jonas` and contain no tracked local edits. The script keeps it
-on the deployed commit in detached HEAD mode. It uses the Compose files recorded by Docker Manager
-and does not replace their routing settings. Leave those files in place.
+The source checkout must belong to `jonas`. Deployment fetches `origin main` and archives the
+requested commit without modifying the checkout. Runtime Compose and Nginx files are installed
+separately so changes to privileged host configuration require explicit review.
 
 ## 3. Create a dedicated SSH key on your Windows computer
 
@@ -159,7 +167,7 @@ https://gym-app.srv2151906.hstgr.cloud/deployment.txt
 
 It should show the full deployed commit SHA. Open the app online, allow its offline cache to
 download, then close all LiftNotes tabs and app windows and reopen them to activate the update.
-Workout data remains in browser storage.
+Synced account workouts remain in PostgreSQL. Pending edits remain in the browser queue.
 
 ## Maintenance and troubleshooting
 
@@ -168,10 +176,7 @@ Workout data remains in browser storage.
 - **Host key verification failed:** check the host-key secret against the VPS console, especially
   after rebuilding the VPS. Do not disable verification.
 - **sudo requires a password:** validate `/etc/sudoers.d/liftnotes-deploy` with `sudo visudo -cf`.
-- **Missing Compose metadata or service:** the script expects the existing Docker Manager service to
-  be named `liftnotes`. The project name itself can differ.
-- **Local modifications:** inspect `git status` in `/opt/liftnotes/source`; preserve or commit edits
-  before retrying. The script does not discard local edits.
+- **Missing service:** verify `liftnotes-accounts-web-1` and `liftnotes-accounts-api-1` are running.
 - **Health check failed:** the script checks the real hostname over local Traefik with certificate
   verification. Check Traefik routing, HTTPS, and the LiftNotes container logs. A failed update is
   reported even after a successful rollback.

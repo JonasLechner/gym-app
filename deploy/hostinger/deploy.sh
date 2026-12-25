@@ -1,73 +1,65 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-
 fail() { echo "Deployment failed: $*" >&2; exit 1; }
-[[ $EUID -eq 0 ]] || fail 'Run this installed script using sudo.'
+[[ $EUID -eq 0 ]] || fail 'Run via the installed SSH wrapper.'
 [[ $# -eq 1 && $1 =~ ^[0-9a-f]{40}$ ]] || fail 'Expected one full commit SHA.'
 revision=$1
-source_dir=/opt/liftnotes/source
 site=gym-app.srv2151906.hstgr.cloud
-
-# Also serialize manual deployments on the VPS.
+runtime=/etc/liftnotes/runtime
 exec 9>/var/lock/liftnotes-deploy.lock
 flock -n 9 || fail 'Another deployment is running.'
-git_as_owner() { runuser -u jonas -- git -C "$source_dir" "$@"; }
-
-# Recover Docker Manager's actual project name and Compose paths, including suffixes.
-mapfile -t containers < <(docker ps -aq --filter label=com.docker.compose.service=liftnotes)
-[[ ${#containers[@]} -eq 1 ]] || fail 'Expected exactly one Compose service named liftnotes.'
-container=${containers[0]}
-label() { docker inspect --format "{{index .Config.Labels \"$1\"}}" "$container"; }
-project=$(label com.docker.compose.project)
-working_dir=$(label com.docker.compose.project.working_dir)
-config_files=$(label com.docker.compose.project.config_files)
-[[ -n $project && -d $working_dir && -n $config_files ]] || fail 'Missing Compose project metadata.'
-compose=(docker compose --project-name "$project" --project-directory "$working_dir")
-IFS=',' read -ra files <<< "$config_files"
-for file in "${files[@]}"; do
-  [[ -f $file ]] || fail "Compose file not found: $file"
-  compose+=(-f "$file")
-done
-[[ $("${compose[@]}" config --images liftnotes) == liftnotes:local ]] || fail 'The service must use image liftnotes:local.'
-previous=$(docker inspect --format '{{.Image}}' "$container")
-
-git_as_owner diff --quiet || fail 'The source checkout has local modifications.'
-git_as_owner diff --cached --quiet || fail 'The source checkout has staged modifications.'
-git_as_owner fetch origin main
-latest=$(git_as_owner rev-parse FETCH_HEAD)
-if [[ $latest != "$revision" ]]; then
-  echo "Skipping superseded commit $revision; main is now $latest."
-  exit 0
-fi
-git_as_owner checkout --detach "$revision"
-
-# A failed build leaves the running image and container untouched.
-docker build --build-arg "REVISION=$revision" \
-  -f "$source_dir/deploy/hostinger/Dockerfile" \
-  -t "liftnotes:$revision" "$source_dir"
-docker tag "$previous" liftnotes:previous
-docker tag "liftnotes:$revision" liftnotes:local
-
-start_service() {
-  "${compose[@]}" up -d --no-deps --no-build --pull never --force-recreate liftnotes
+git_as_owner() { runuser -u jonas -- git -C /opt/liftnotes/source "$@"; }
+latest() { git_as_owner fetch -q origin main && git_as_owner rev-parse FETCH_HEAD; }
+head=$(latest)
+if [[ $head != "$revision" ]]; then echo 'Skipping superseded revision.'; exit 0; fi
+# Use installed, root-owned Compose files, never a repository-provided production override.
+cd "$runtime"
+compose=(docker compose -p liftnotes-accounts -f runtime.compose.yml -f accounts-public.override.yml)
+"${compose[@]}" config --quiet
+images=$("${compose[@]}" config --images)
+grep -Fxq liftnotes-accounts-web <<< "$images" || fail 'Unexpected frontend image.'
+grep -Fxq liftnotes-accounts-api <<< "$images" || fail 'Unexpected API image.'
+old_web=$(docker inspect -f '{{.Image}}' liftnotes-accounts-web-1)
+old_api=$(docker inspect -f '{{.Image}}' liftnotes-accounts-api-1)
+previous=$(curl -fsS --max-time 10 http://127.0.0.1:18083/deployment.txt)
+[[ -n $previous ]] || fail 'Missing previous revision.'
+# Export only the exact tracked tree. No checkout, VPS secrets or untracked files in builds.
+build() {
+  git_as_owner archive "$revision" | docker build -f "deploy/hostinger/$1" -t "$2:$revision" \
+    --build-arg "REVISION=$revision" --build-arg EXPO_PUBLIC_ACCOUNT_SYNC_PREVIEW=1 -
 }
+build Dockerfile liftnotes-accounts-web
+build Dockerfile.api liftnotes-accounts-api
+head=$(latest)
+if [[ $head != "$revision" ]]; then echo 'Skipping superseded build.'; exit 0; fi
+docker tag "$old_web" liftnotes-accounts-web:previous
+docker tag "$old_api" liftnotes-accounts-api:previous
+start() {
+  docker tag "$1" liftnotes-accounts-web:latest &&
+  docker tag "$2" liftnotes-accounts-api:latest &&
+  "${compose[@]}" up -d --no-build --pull never --force-recreate api web
+}
+probe() { curl --silent --max-time 5 --resolve "$site:443:127.0.0.1" "$@"; }
 healthy() {
-  for attempt in {1..20}; do
-    served=$(curl --fail --silent --show-error --max-time 10 \
-      --resolve "$site:443:127.0.0.1" "https://$site/deployment.txt") || served=''
-    if [[ $served == "$revision" ]] && curl --fail --silent --show-error --max-time 10 \
-      --resolve "$site:443:127.0.0.1" "https://$site/" -o /dev/null; then
-      return 0
-    fi
+  local expected=$1
+  for attempt in {1..15}; do
+    if [[ $(probe -f "https://$site/deployment.txt") == "$expected" ]] &&
+       probe -f -o /dev/null "https://$site/" &&
+       [[ $(probe -o /dev/null -w '%{http_code}' "https://$site/api/auth/session") == 401 ]] &&
+       [[ $(probe -o /dev/null -w '%{http_code}' "https://$site/api/auth/google/start") == 302 ]] &&
+       docker exec liftnotes-accounts-api-1 node --input-type=module -e '
+         import pg from "pg";
+         const client = new pg.Client({connectionString:process.env.DATABASE_URL,connectionTimeoutMillis:5000,query_timeout:5000});
+         try { await client.connect(); await client.query("SELECT 1 FROM liftnotes.sync_mutation_receipts LIMIT 1"); }
+         catch { process.exitCode = 1; } finally { await client.end(); }'; then return 0; fi
     sleep 3
   done
   return 1
 }
-if start_service && healthy; then
+if start "liftnotes-accounts-web:$revision" "liftnotes-accounts-api:$revision" && healthy "$revision"; then
   echo "Deployed $revision to https://$site/"
 else
-  echo 'The new deployment failed; restoring the previous image.' >&2
-  docker tag "$previous" liftnotes:local
-  start_service || fail 'Rollback also failed; check the liftnotes project in Docker Manager.'
-  fail 'The update failed. The previous image has been restored.'
+  echo 'Deployment failed; restoring both previous images.' >&2
+  start "$old_web" "$old_api" && healthy "$previous" || fail 'Rollback failed; inspect the account services.'
+  fail 'Previous deployment restored and verified.'
 fi
