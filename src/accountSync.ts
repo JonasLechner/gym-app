@@ -85,7 +85,15 @@ export async function uploadQueuedChanges(
 
 const pathFor = (kind: Kind) => `/api/sync/${kind}-conflicts`;
 
-export function createAccountApi(request: typeof fetch = globalThis.fetch) {
+export const sessionEnded = 'liftnotes:session-ended';
+function notifySessionEnded() {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(sessionEnded));
+}
+
+export function createAccountApi(
+  request: typeof fetch = globalThis.fetch,
+  onSessionEnded = notifySessionEnded,
+) {
   async function json(path: string, accountId?: string, payload?: object): Promise<unknown> {
     const headers: Record<string, string> = {};
     if (accountId) headers['x-liftnotes-account'] = accountId;
@@ -98,6 +106,10 @@ export function createAccountApi(request: typeof fetch = globalThis.fetch) {
       cache: 'no-store',
       redirect: 'error',
     });
+    if (response.status === 401 || response.status === 403) {
+      onSessionEnded();
+      throw new AccountRequestError(response.status, 'Sign in again to continue.');
+    }
     const body = await response.json();
     if (!response.ok)
       throw new AccountRequestError(
@@ -115,6 +127,7 @@ export function createAccountApi(request: typeof fetch = globalThis.fetch) {
         cache: 'no-store',
         redirect: 'error',
       });
+      if ([204, 401, 403].includes(response.status)) onSessionEnded();
       if (response.status !== 204)
         throw new AccountRequestError(
           response.status,

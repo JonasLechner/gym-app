@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import React, { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, SafeAreaView, Text, View } from 'react-native';
+import { AccountGate } from './src/AccountGate';
 import { C } from './src/theme';
 import { s } from './src/styles';
 import { StoreProvider, useStore } from './src/store';
@@ -22,6 +23,8 @@ const tabIcons: Record<Tab, keyof typeof Ionicons.glyphMap> = {
   Progress: 'stats-chart',
   More: 'ellipsis-horizontal',
 };
+const accountsEnabled =
+  Platform.OS === 'web' && process.env.EXPO_PUBLIC_ACCOUNT_SYNC_PREVIEW === '1';
 function Shell() {
   const { ready, data } = useStore();
   const [tab, setTab] = useState<Tab>('Workout');
@@ -41,22 +44,16 @@ function Shell() {
       }}
     />
   );
-  const accountsEnabled =
-    Platform.OS === 'web' && process.env.EXPO_PUBLIC_ACCOUNT_SYNC_PREVIEW === '1';
+
   return (
     <SafeAreaView style={s.screen}>
       <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        {tab === 'Workout' &&
-          (accountsEnabled ? <HostedWorkout local={localWorkout} /> : localWorkout)}
+        {tab === 'Workout' && (accountsEnabled ? <HostedWorkout /> : localWorkout)}
         {tab === 'History' &&
-          (accountsEnabled ? (
-            <HostedWorkout key="history" history local={<HistoryScreen />} />
-          ) : (
-            <HistoryScreen />
-          ))}
+          (accountsEnabled ? <HostedWorkout key="history" history /> : <HistoryScreen />)}
         {tab === 'Exercises' &&
           (accountsEnabled ? (
-            <HostedWorkout key="exercises" local={<ExercisesScreen />}>
+            <HostedWorkout key="exercises">
               <ExercisesScreen />
             </HostedWorkout>
           ) : (
@@ -64,7 +61,7 @@ function Shell() {
           ))}
         {tab === 'Progress' &&
           (accountsEnabled ? (
-            <HostedWorkout key="progress" local={<ProgressScreen />}>
+            <HostedWorkout key="progress">
               <ProgressScreen />
             </HostedWorkout>
           ) : (
@@ -84,12 +81,15 @@ function Shell() {
   );
 }
 export default function App() {
+  const app = (
+    <StoreProvider>
+      <Shell />
+    </StoreProvider>
+  );
   return (
     <GestureHandlerRootView style={s.flex}>
-      <StoreProvider>
-        <StatusBar style="light" />
-        <Shell />
-      </StoreProvider>
+      <StatusBar style="light" />
+      {accountsEnabled ? <AccountGate>{app}</AccountGate> : app}
     </GestureHandlerRootView>
   );
 }

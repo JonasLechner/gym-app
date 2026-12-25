@@ -9,6 +9,23 @@ import {
   type SyncCommand,
 } from './accountSync';
 
+test('session rejection and confirmed logout lock the app, but transient errors do not', async () => {
+  let locks = 0;
+  const api = (status: number) =>
+    createAccountApi(
+      async () => new Response(null, { status }),
+      () => {
+        locks++;
+      },
+    );
+  for (const status of [401, 403, 503]) await assert.rejects(api(status).session());
+  assert.equal(locks, 2);
+  await assert.rejects(api(500).signOut('alice'));
+  assert.equal(locks, 2);
+  await api(204).signOut('alice');
+  assert.equal(locks, 3);
+});
+
 const command = (mutation_id: string, workout_id = `workout-${mutation_id}`): SyncCommand => ({
   kind: 'workout',
   payload: { mutation_id, workout_id, operation: 'delete', base_revision: '2' },

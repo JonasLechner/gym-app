@@ -222,7 +222,7 @@ export function MoreScreen() {
   };
   if (showRecords) {
     const records = <PersonalRecordsScreen onBack={() => setShowRecords(false)} />;
-    return syncPreview ? <HostedWorkout local={records}>{records}</HostedWorkout> : records;
+    return syncPreview ? <HostedWorkout>{records}</HostedWorkout> : records;
   }
   if (syncPreview && showSync) return <AccountSyncScreen onBack={() => setShowSync(false)} />;
   return (

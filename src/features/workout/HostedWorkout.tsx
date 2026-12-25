@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { createAccountOutbox } from '../../accountOutbox';
-import { AccountRequestError, createAccountApi, uploadQueuedChanges } from '../../accountSync';
+import { createAccountApi, uploadQueuedChanges } from '../../accountSync';
 import {
   accountSessionMarker,
   readAccountTabCache,
@@ -16,15 +16,14 @@ const api = createAccountApi();
 const outbox = createAccountOutbox();
 
 export function HostedWorkout({
-  local,
   history = false,
   children,
 }: {
-  local: React.ReactNode;
   history?: boolean;
   children?: React.ReactNode;
 }) {
-  const [mode, setMode] = useState<'loading' | 'local' | 'account'>('loading');
+  const [retry, setRetry] = useState(0);
+  const [failed, setFailed] = useState(false);
   const [state, setState] = useState<{ id: string; workspace: Workspace; marker: string | null }>();
   const [status, setStatus] = useState('Checking account…');
   const [generation, setGeneration] = useState(0);
@@ -34,7 +33,7 @@ export function HostedWorkout({
       if (event.key === accountSessionMarker) {
         active = false;
         setState(undefined);
-        setMode('local');
+        setStatus('Session changed.');
       }
     }
     window.addEventListener('storage', invalidate);
@@ -49,7 +48,6 @@ export function HostedWorkout({
             const cached = readAccountTabCache(window.sessionStorage, marker);
             if (cached && active && marker === window.localStorage.getItem(accountSessionMarker)) {
               setState({ id: cached.account.id, workspace: cached.workspace, marker });
-              setMode('account');
               setStatus('Offline account copy');
               return;
             }
@@ -64,12 +62,11 @@ export function HostedWorkout({
           /* Online editing can still use the durable queue. */
         }
         setState({ id: account.id, workspace, marker });
-        setMode('account');
         setStatus('Account workouts');
-      } catch (reason) {
+      } catch {
         if (!active) return;
-        if (reason instanceof AccountRequestError && reason.status === 401) setMode('local');
-        else setStatus('Could not load account workouts. You can still open local workouts.');
+        setFailed(true);
+        setStatus('Could not load your account. Check your connection and try again.');
       }
     }
     void load();
@@ -77,27 +74,28 @@ export function HostedWorkout({
       active = false;
       window.removeEventListener('storage', invalidate);
     };
-  }, []);
-  if (mode === 'local') return local;
+  }, [retry]);
   if (!state)
     return (
       <View style={s.card}>
         <Text style={s.rowTitle}>{status}</Text>
-        <Button label="Open local workouts" kind="ghost" onPress={() => setMode('local')} />
+        {failed && (
+          <Button
+            label="Try again"
+            kind="ghost"
+            onPress={() => {
+              setFailed(false);
+              setStatus('Checking account…');
+              setRetry((value) => value + 1);
+            }}
+          />
+        )}
       </View>
     );
   return (
     <View style={s.flex}>
       <View style={s.card}>
         <Text style={s.rowTitle}>{status}</Text>
-        <Button
-          label="Open local workouts"
-          kind="ghost"
-          onPress={() => {
-            if (window.confirm('Switch to local workouts? Unqueued edits will be lost.'))
-              setMode('local');
-          }}
-        />
       </View>
       <AccountWorkoutScreen
         key={`${state.id}:${generation}`}
