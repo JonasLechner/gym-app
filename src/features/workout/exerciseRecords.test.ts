@@ -37,7 +37,21 @@ test('only strict weight and exact-weight rep improvements count', () => {
   assert.equal(result.has('lower'), false);
   assert.deepEqual(result.get('reps'), { weight: false, reps: true });
   assert.deepEqual(result.get('weight'), { weight: true, reps: true });
-  assert.deepEqual(result.get('new-weight'), { weight: false, reps: true });
+  assert.equal(result.has('new-weight'), false);
+});
+
+test('more reps at a heavier weight block trophies, including earlier sets in the same workout', () => {
+  const result = records([
+    set('blocked', 55, 9),
+    set('equal-reps', 55, 10),
+    set('heavy-today', 90, 12),
+    set('blocked-improvement', 60, 11),
+    set('higher-reps', 60, 13),
+  ]);
+  assert.equal(result.has('blocked'), false);
+  assert.equal(result.has('equal-reps'), true);
+  assert.equal(result.has('blocked-improvement'), false);
+  assert.equal(result.has('higher-reps'), true);
 });
 
 test('drafts, same-day and future workouts, and other exercises do not affect the baseline', () => {
