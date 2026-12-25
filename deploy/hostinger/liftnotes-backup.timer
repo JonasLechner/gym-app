@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily LiftNotes verified database backup
+
+[Timer]
+OnCalendar=*-*-* 03:00:00 UTC
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

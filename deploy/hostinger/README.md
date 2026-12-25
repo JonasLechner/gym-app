@@ -1,5 +1,32 @@
 # Automatic Hostinger deployment
 
+## PostgreSQL backups
+
+The VPS runs `liftnotes-backup.timer` at 03:00 UTC daily, catching up after downtime. The service
+backs up `liftnotes_staging` from `liftnotes-pg-staging` and restores the dump into an isolated
+PostgreSQL container before rotating the latest 14 successful runs. The verifier uses the source
+image, no network, and a 512 MiB temporary data directory. Increase its limits as the database grows.
+Failures retain older verified dumps. Review the journal; no external alerting is configured.
+
+Installation or updates (as root from a reviewed checkout):
+
+```bash
+install -m 700 deploy/hostinger/backup-postgres.sh /usr/local/sbin/liftnotes-backup
+install -m 644 deploy/hostinger/liftnotes-backup.{service,timer} /etc/systemd/system/
+systemctl daemon-reload
+systemctl start liftnotes-backup.service
+systemctl enable --now liftnotes-backup.timer
+systemctl list-timers liftnotes-backup.timer
+journalctl -u liftnotes-backup.service -n 20 --no-pager
+```
+
+`/var/backups/liftnotes/` contains sensitive, unencrypted, root-only database dumps. This does not
+protect against VPS loss. Do not commit dumps. For recovery, restore into a **new empty database**
+using `pg_restore --exit-on-error` and verify the data before any cutover. The automated test skips
+ownership and grants. Cluster roles, credentials and server configuration are not backed up by
+`pg_dump`; provision them separately on a replacement host. Revoke restored sessions before serving
+traffic. This timer is independent of app deployments.
+
 ## Manual candidate setup (not the automatic runtime)
 
 `accounts.compose.yml` is separate from the automatic deployment. It binds its frontend to

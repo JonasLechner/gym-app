@@ -1,0 +1,13 @@
+[Unit]
+Description=Back up LiftNotes PostgreSQL and verify a disposable restore
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/liftnotes-backup
+UMask=0077
+TimeoutStartSec=30min
+PrivateTmp=true
+ProtectHome=true
+NoNewPrivileges=true
