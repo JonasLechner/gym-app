@@ -20,6 +20,14 @@ const initial = createInitialData(ids);
 export type Store = {
   data: AppData;
   ready: boolean;
+  account?: {
+    data: AppData;
+    save: (workout: Workout) => Promise<void>;
+    remove: (id: string) => Promise<void>;
+  };
+  syncStatus?: string;
+  refreshAccount?: () => void;
+  createAccountExercise?: (name: string, category: string) => Promise<void>;
   saveWorkout: (w: Workout, webSnapshot?: AppData) => void;
   deleteWorkout: (id: string) => void;
   addExercise: (name: string, category: string) => ExerciseDefinition;
@@ -32,6 +40,7 @@ export type Store = {
   replaceData: (d: AppData, expectedStoredValue: string | null) => Promise<void>;
 };
 const Context = createContext<Store | null>(null);
+export const ScopedStore = Context.Provider;
 
 export function workoutStoreState(data: AppData, workout: Workout, webSnapshot?: AppData): AppData {
   return mergeWorkoutStoreState(data, workout, webSnapshot, ids);

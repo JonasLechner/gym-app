@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import React, { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, SafeAreaView, Text, View } from 'react-native';
+import { AccountGate } from './src/AccountGate';
 import { C } from './src/theme';
 import { s } from './src/styles';
 import { StoreProvider, useStore } from './src/store';
@@ -10,6 +11,7 @@ import { ExercisesScreen } from './src/features/exercises/ExercisesScreen';
 import { HistoryScreen } from './src/features/history/HistoryScreen';
 import { MoreScreen } from './src/features/more/MoreScreen';
 import { ProgressScreen } from './src/features/progress/ProgressScreen';
+import { HostedWorkout } from './src/features/workout/HostedWorkout';
 import { WorkoutScreen } from './src/features/workout/WorkoutScreen';
 import { useRestTimer } from './src/useRestTimer';
 
@@ -21,8 +23,10 @@ const tabIcons: Record<Tab, keyof typeof Ionicons.glyphMap> = {
   Progress: 'stats-chart',
   More: 'ellipsis-horizontal',
 };
+const accountsEnabled =
+  Platform.OS === 'web' && process.env.EXPO_PUBLIC_ACCOUNT_SYNC_PREVIEW === '1';
 function Shell() {
-  const { ready, data } = useStore();
+  const { ready, data, account, syncStatus, refreshAccount } = useStore();
   const [tab, setTab] = useState<Tab>('Workout');
   const restTimer = useRestTimer(ready && data.settings.timerEnabled);
   if (!ready)
@@ -31,26 +35,44 @@ function Shell() {
         <Text style={s.loading}>LIFTNOTES</Text>
       </View>
     );
+  const workout = (
+    <WorkoutScreen
+      account={account}
+      restTimer={restTimer}
+      onSaved={() => {
+        restTimer.stop();
+        setTab('History');
+      }}
+    />
+  );
+
   return (
     <SafeAreaView style={s.screen}>
       <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        {tab === 'Workout' && (
-          <WorkoutScreen
-            restTimer={restTimer}
-            onSaved={() => {
-              restTimer.stop();
-              setTab('History');
-            }}
-          />
+        {syncStatus && (
+          <Text
+            accessibilityLiveRegion="polite"
+            style={[s.rowSub, { textAlign: 'center', padding: 6 }]}
+          >
+            {syncStatus}
+          </Text>
         )}
-        {tab === 'History' && <HistoryScreen />}
+        {tab === 'Workout' && workout}
+        {tab === 'History' && <HistoryScreen account={account} />}
         {tab === 'Exercises' && <ExercisesScreen />}
         {tab === 'Progress' && <ProgressScreen />}
         {tab === 'More' && <MoreScreen />}
       </KeyboardAvoidingView>
       <View style={s.tabs}>
         {(Object.keys(tabIcons) as Tab[]).map((t) => (
-          <Pressable key={t} style={s.tab} onPress={() => setTab(t)}>
+          <Pressable
+            key={t}
+            style={s.tab}
+            onPress={() => {
+              if (tab === 'More' && t !== tab) refreshAccount?.();
+              setTab(t);
+            }}
+          >
             <Ionicons name={tabIcons[t]} size={22} color={tab === t ? C.blue : C.muted} />
             <Text style={[s.tabLabel, tab === t && { color: C.blue }]}>{t}</Text>
           </Pressable>
@@ -60,12 +82,25 @@ function Shell() {
   );
 }
 export default function App() {
+  const app = (
+    <StoreProvider>
+      <Shell />
+    </StoreProvider>
+  );
   return (
     <GestureHandlerRootView style={s.flex}>
-      <StoreProvider>
-        <StatusBar style="light" />
-        <Shell />
-      </StoreProvider>
+      <StatusBar style="light" />
+      {accountsEnabled ? (
+        <AccountGate>
+          {(id) => (
+            <HostedWorkout accountId={id}>
+              <Shell />
+            </HostedWorkout>
+          )}
+        </AccountGate>
+      ) : (
+        app
+      )}
     </GestureHandlerRootView>
   );
 }

@@ -13,7 +13,7 @@ import { ExerciseHistoryScreen } from './ExerciseHistoryScreen';
 import { EditExerciseModal } from './EditExerciseModal';
 
 export function ExercisesScreen() {
-  const { data, deleteExercise } = useStore();
+  const { data, deleteExercise, createAccountExercise } = useStore();
   const [query, setQuery] = useState('');
   const [picker, setPicker] = useState(false);
   const [category, setCategory] = useState('All');
@@ -129,10 +129,15 @@ export function ExercisesScreen() {
               </Pressable>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Delete ${item.name}`}
+                accessibilityLabel={`${createAccountExercise ? 'Archive' : 'Delete'} ${item.name}`}
                 style={fs.exerciseAction}
                 onPress={() =>
-                  confirmAction('Delete exercise?', item.name, () => deleteExercise(item.id))
+                  confirmAction(
+                    createAccountExercise ? 'Archive exercise?' : 'Delete exercise?',
+                    item.name,
+                    () => deleteExercise(item.id),
+                    createAccountExercise ? 'Archive' : 'Delete',
+                  )
                 }
               >
                 <Ionicons name="trash-outline" size={19} color={C.muted} />

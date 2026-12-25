@@ -1,0 +1,30 @@
+# Isolated deployment candidate. Not used by the existing production workflow.
+services:
+  web:
+    build:
+      context: ../..
+      dockerfile: deploy/hostinger/Dockerfile
+      args:
+        EXPO_PUBLIC_ACCOUNT_SYNC_PREVIEW: '1'
+    ports:
+      - '127.0.0.1:18083:80'
+    volumes:
+      - ./nginx.accounts.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - api
+  api:
+    build:
+      context: ../..
+      dockerfile: deploy/hostinger/Dockerfile.api
+    env_file:
+      - /etc/liftnotes/google-oauth.env
+      - /etc/liftnotes/account-db.env
+    environment:
+      APP_ORIGIN: https://gym-app.srv2151906.hstgr.cloud
+    networks:
+      - default
+      - database
+networks:
+  database:
+    external: true
+    name: liftnotes-db-staging

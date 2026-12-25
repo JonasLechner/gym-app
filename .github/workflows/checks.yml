@@ -1,0 +1,31 @@
+name: LiftNotes checks
+on:
+  pull_request:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+      - run: npm ci
+      - run: npm ci --prefix server
+      - run: npm run typecheck
+      - run: npx --yes tsx@4.20.6 --test src/*.test.ts src/features/*/*.test.ts
+      - run: node --test scripts/offline.test.mjs deploy/hostinger/prepare.test.mjs
+      - run: npm test --prefix server
+      - run: bash -n deploy/hostinger/deploy.sh

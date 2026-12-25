@@ -14,12 +14,15 @@ export function ExerciseHistoryScreen({
   exercise,
   onBack,
   backLabel = 'Exercises',
+  accountData,
 }: {
   exercise: ExerciseDefinition;
   onBack: () => void;
   backLabel?: string;
+  accountData?: ReturnType<typeof useStore>['data'];
 }) {
-  const { data } = useStore();
+  const store = useStore();
+  const data = accountData ?? store.data;
   const days = useMemo(
     () => exerciseHistory(data.workouts, exercise.name),
     [data.workouts, exercise.name],

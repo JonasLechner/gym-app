@@ -3,6 +3,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
+ARG EXPO_PUBLIC_ACCOUNT_SYNC_PREVIEW=0
 RUN node --test deploy/hostinger/prepare.test.mjs \
     && node deploy/hostinger/prepare.mjs /app \
     && node --test scripts/offline.test.mjs \

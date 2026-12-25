@@ -1,0 +1,19 @@
+{
+  "name": "liftnotes-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node index.mjs",
+    "test": "node --test app.test.mjs db/*.test.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.3"
+  },
+  "dependencies": {
+    "cookie": "2.0.2",
+    "express": "5.3.0",
+    "google-auth-library": "11.4.1",
+    "pg": "8.23.1"
+  }
+}

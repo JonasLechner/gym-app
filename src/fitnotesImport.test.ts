@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFileSync } from 'node:fs';
-import { URL } from 'node:url';
 import { importFitNotesCsv, importFitNotesRows, parseFitNotesCsv } from './fitnotesImport';
 import type { AppData, Workout } from './types';
 
@@ -128,10 +126,11 @@ test('repeated identical CSV sets retain their multiplicity and reimport is idem
   assert.equal(importFitNotesCsv(first.data, source, ids()).summary.duplicates, 2);
 });
 
-test('the supplied FitNotes export remains supported with one session per day', () => {
-  const source = readFileSync(
-    new URL('../FitNotes_Export_2026_08_11_13_03_29.csv', import.meta.url),
-    'utf8',
+test('FitNotes imports preserve exercise variants with one session per day', () => {
+  const source = csv(
+    '2026-01-01,Hip Abductor Tritte Innen,Legs,20,kg,10,',
+    '2026-01-01,Hip Abductor Tritte Außen,Legs,25,kg,8,',
+    '2026-01-02,Hip Abductor Tritte Innen,Legs,20,kg,12,',
   );
   const rows = parseFitNotesCsv(source);
   const first = importFitNotesRows(empty(), rows, ids());

@@ -1,10 +1,13 @@
 .git
 .github
-node_modules
+**/node_modules
 .expo
 dist
 dist-test
-_bmad
-_bmad-output
+_*/
 .env*
+**/.env*
+**/*.env
+**/LiftNotes-backup*.json
+**/FitNotes_Export*.csv
 *.log

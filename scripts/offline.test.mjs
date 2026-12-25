@@ -73,33 +73,39 @@ function environment() {
     setOnline: (value) => {
       online = value;
     },
-    async loadBuild(directory) {
+    async loadBuild(directory, { hostinger = false } = {}) {
       const result = await patchWebBuild(directory);
       for (const { url } of result.assets) {
         const file = url === ROOT ? 'index.html' : decodeURIComponent(url.slice(ROOT.length));
         networkFiles.set(url, await readFile(join(directory, file)));
       }
       const listeners = new Map();
-      vm.runInNewContext(await readFile(join(directory, 'sw.js'), 'utf8'), {
-        self: {
-          location: { origin: ORIGIN },
-          clients: {
-            claim: async () => {
-              claims++;
+      const workerSource = await readFile(join(directory, 'sw.js'), 'utf8');
+      vm.runInNewContext(
+        hostinger
+          ? workerSource.replace("const ROOT = '/gym-app/';", "const ROOT = '/';")
+          : workerSource,
+        {
+          self: {
+            location: { origin: ORIGIN },
+            clients: {
+              claim: async () => {
+                claims++;
+              },
             },
+            skipWaiting: () => {
+              skips++;
+            },
+            addEventListener: (name, callback) => listeners.set(name, callback),
           },
-          skipWaiting: () => {
-            skips++;
-          },
-          addEventListener: (name, callback) => listeners.set(name, callback),
+          caches,
+          fetch,
+          Request,
+          URL,
+          Set,
+          Promise,
         },
-        caches,
-        fetch,
-        Request,
-        URL,
-        Set,
-        Promise,
-      });
+      );
       return {
         ...result,
         async lifecycle(name) {
@@ -189,6 +195,19 @@ test('unknown non-navigation requests never receive the HTML shell as fallback',
   // Even a missing known asset must fail as an asset, not resolve to HTML.
   env.cacheEntries.get(`${PREFIX}${worker.build}`).delete(`${ROOT}assets/font.ttf`);
   await assert.rejects(worker.request(`${ROOT}assets/font.ttf`), /Offline/);
+});
+
+test('the root-scoped worker never intercepts API navigation or reads', async (t) => {
+  const worker = await environment().loadBuild(await fixture(t), { hostinger: true });
+  for (const path of [
+    '/api',
+    '/api/auth/google/start',
+    '/api/auth/google/callback?code=example',
+    '/api/sync/snapshot',
+  ]) {
+    assert.equal(worker.request(path, 'navigate'), undefined);
+    assert.equal(worker.request(path), undefined);
+  }
 });
 
 test('updates retain the old coherent build until activation, then clean only app-owned caches', async (t) => {
