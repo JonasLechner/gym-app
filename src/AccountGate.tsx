@@ -6,7 +6,7 @@ import { s } from './styles';
 import { Button } from './ui';
 
 // Only a server-verified session can mount the app. A cached snapshot is not a login.
-export function AccountGate({ children }: React.PropsWithChildren) {
+export function AccountGate({ children }: { children: (id: string) => React.ReactNode }) {
   const [accountId, setAccountId] = useState<string | null>(null);
   const [phase, setPhase] = useState<'checking' | 'signedOut' | 'unavailable'>('checking');
   const [attempt, setAttempt] = useState(0);
@@ -56,7 +56,7 @@ export function AccountGate({ children }: React.PropsWithChildren) {
       document.removeEventListener('visibilitychange', resume);
     };
   }, [attempt]);
-  if (accountId) return <React.Fragment key={accountId}>{children}</React.Fragment>;
+  if (accountId) return <React.Fragment key={accountId}>{children(accountId)}</React.Fragment>;
   return (
     <View style={[s.screen, s.center]}>
       <View style={{ width: '90%', maxWidth: 380, gap: 16 }}>

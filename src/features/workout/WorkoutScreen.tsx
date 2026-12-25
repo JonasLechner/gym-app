@@ -299,6 +299,8 @@ export function WorkoutScreen({
   const data = account?.data ?? store.data;
   const accountSaving = useRef(false);
   const accountDirty = useRef(false);
+  // Pin the original revision while this date is open, even if a reconnect refreshes the store.
+  const accountAtOpen = useRef(account);
   const persistWorkout = useWorkoutPersistence();
   const initialWorkout = data.workouts.find((w) => w.date === today());
   const [date, setDate] = useState(today());
@@ -506,6 +508,7 @@ export function WorkoutScreen({
     )
       return;
     accountDirty.current = false;
+    accountAtOpen.current = account;
     restTimer.stop();
     const existing = data.workouts.find((w) => w.date === nextDate);
     const next =
@@ -590,7 +593,9 @@ export function WorkoutScreen({
     if (account) {
       accountSaving.current = true;
       try {
-        await account.save(draft ? { ...workout, exercises: entriesRef.current } : workout);
+        await (accountAtOpen.current ?? account).save(
+          draft ? { ...workout, exercises: entriesRef.current } : workout,
+        );
         accountDirty.current = false;
         onSaved();
       } catch (reason) {

@@ -237,9 +237,9 @@ export function AccountSyncScreen({ onBack }: { onBack: () => void }) {
       <Button label="Back to More" kind="ghost" onPress={onBack} />
       <Header title="Account sync" />
       <View style={s.card}>
-        <Text style={s.overline}>DEVELOPMENT PREVIEW</Text>
         <Text style={styles.detail}>
-          This screen does not upload workouts from the local-only app.
+          Offline changes sync when you reconnect. Existing device backups are imported only when
+          you choose a file.
         </Text>
         {overview ? (
           <>

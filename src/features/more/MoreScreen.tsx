@@ -24,7 +24,6 @@ import type { AppData, Routine } from '../../types';
 import { confirmAction, Header, showAlert, WeightInput } from '../../ui';
 import { RestoreBackupModal } from './RestoreBackupModal';
 import { AccountSyncScreen } from './AccountSyncScreen';
-import { HostedWorkout } from '../workout/HostedWorkout';
 import { PersonalRecordsScreen } from '../records/PersonalRecordsScreen';
 
 function PlateLoadCard({ title, load }: { title: string; load: PlateLoad }) {
@@ -222,107 +221,115 @@ export function MoreScreen() {
   };
   if (showRecords) {
     const records = <PersonalRecordsScreen onBack={() => setShowRecords(false)} />;
-    return syncPreview ? <HostedWorkout>{records}</HostedWorkout> : records;
+    return records;
   }
   if (syncPreview && showSync) return <AccountSyncScreen onBack={() => setShowSync(false)} />;
   return (
     <>
       <ScrollView contentContainerStyle={s.content}>
         <Header title="More" />
-        <Text style={fs.sectionLabel}>TIMER</Text>
-        <View style={s.card}>
-          <View style={fs.setting}>
-            <View style={{ flex: 1, paddingRight: 12 }}>
-              <Text style={s.rowTitle}>Count-up rest timer</Text>
-              <Text style={s.rowSub}>Starts at 0:00 with each Add Set. Reset starts it over.</Text>
+        {!syncPreview && (
+          <>
+            <Text style={fs.sectionLabel}>TIMER</Text>
+            <View style={s.card}>
+              <View style={fs.setting}>
+                <View style={{ flex: 1, paddingRight: 12 }}>
+                  <Text style={s.rowTitle}>Count-up rest timer</Text>
+                  <Text style={s.rowSub}>
+                    Starts at 0:00 with each Add Set. Reset starts it over.
+                  </Text>
+                </View>
+                <Switch
+                  accessibilityLabel="Enable count-up rest timer"
+                  value={data.settings.timerEnabled}
+                  onValueChange={(v) => updateSettings({ timerEnabled: v })}
+                  trackColor={{ true: C.blue }}
+                />
+              </View>
             </View>
-            <Switch
-              accessibilityLabel="Enable count-up rest timer"
-              value={data.settings.timerEnabled}
-              onValueChange={(v) => updateSettings({ timerEnabled: v })}
-              trackColor={{ true: C.blue }}
-            />
-          </View>
-        </View>
-        <Text style={fs.sectionLabel}>ROUTINES</Text>
-        <View style={s.card}>
-          {data.routines.map((r) => (
-            <View style={fs.setting} key={r.id}>
-              <Text style={s.rowTitle}>{r.name}</Text>
-              <Pressable
-                onPress={() =>
-                  confirmAction('Delete routine?', `${r.name} will be permanently deleted.`, () =>
-                    setRoutines(data.routines.filter((x) => x.id !== r.id)),
-                  )
-                }
-              >
-                <Ionicons name="trash-outline" size={19} color={C.red} />
-              </Pressable>
-            </View>
-          ))}
-          <View style={fs.inline}>
-            <TextInput
-              value={routineName}
-              onChangeText={setRoutineName}
-              placeholder="Routine name"
-              placeholderTextColor={C.muted}
-              style={[s.input, { flex: 1, marginBottom: 0 }]}
-            />
-            <Pressable onPress={addRoutine} style={fs.squareButton}>
-              <Ionicons name="add" size={22} color={C.white} />
-            </Pressable>
-          </View>
-          <Text style={s.helper}>
-            Routine exercise selection will be expanded after the core workout flow.
-          </Text>
-        </View>
-        <Text style={fs.sectionLabel}>BACKUP</Text>
-        <View style={s.card}>
-          <View style={fs.setting}>
-            <View style={{ flex: 1, paddingRight: 12 }}>
-              <Text style={s.rowTitle}>Backup after each workout</Text>
-              <Text style={s.rowSub}>
-                Exports LiftNotes-backup.json. Replace it in Files when asked.
+            <Text style={fs.sectionLabel}>ROUTINES</Text>
+            <View style={s.card}>
+              {data.routines.map((r) => (
+                <View style={fs.setting} key={r.id}>
+                  <Text style={s.rowTitle}>{r.name}</Text>
+                  <Pressable
+                    onPress={() =>
+                      confirmAction(
+                        'Delete routine?',
+                        `${r.name} will be permanently deleted.`,
+                        () => setRoutines(data.routines.filter((x) => x.id !== r.id)),
+                      )
+                    }
+                  >
+                    <Ionicons name="trash-outline" size={19} color={C.red} />
+                  </Pressable>
+                </View>
+              ))}
+              <View style={fs.inline}>
+                <TextInput
+                  value={routineName}
+                  onChangeText={setRoutineName}
+                  placeholder="Routine name"
+                  placeholderTextColor={C.muted}
+                  style={[s.input, { flex: 1, marginBottom: 0 }]}
+                />
+                <Pressable onPress={addRoutine} style={fs.squareButton}>
+                  <Ionicons name="add" size={22} color={C.white} />
+                </Pressable>
+              </View>
+              <Text style={s.helper}>
+                Routine exercise selection will be expanded after the core workout flow.
               </Text>
             </View>
-            <Switch
-              value={data.settings.backupAfterWorkout}
-              onValueChange={(v) => updateSettings({ backupAfterWorkout: v })}
-              trackColor={{ true: C.blue }}
-            />
-          </View>
-          {data.settings.lastBackupAt && (
-            <Text style={[s.helper, { marginTop: 10 }]}>
-              Last backup started: {new Date(data.settings.lastBackupAt).toLocaleString()}
-            </Text>
-          )}
-        </View>
-        <Text style={fs.sectionLabel}>DATA</Text>
-        <View style={s.card}>
-          <Menu
-            icon="document-text-outline"
-            title="Import FitNotes CSV"
-            sub="Duplicates are skipped"
-            onPress={importFile}
-          />
-          <Menu
-            icon="share-outline"
-            title="Export backup"
-            sub="Save all local data as JSON"
-            onPress={backup}
-          />
-          <Menu
-            icon="download-outline"
-            title="Restore backup"
-            sub="Replace data from JSON"
-            onPress={restore}
-          />
-        </View>
+            <Text style={fs.sectionLabel}>BACKUP</Text>
+            <View style={s.card}>
+              <View style={fs.setting}>
+                <View style={{ flex: 1, paddingRight: 12 }}>
+                  <Text style={s.rowTitle}>Backup after each workout</Text>
+                  <Text style={s.rowSub}>
+                    Exports LiftNotes-backup.json. Replace it in Files when asked.
+                  </Text>
+                </View>
+                <Switch
+                  value={data.settings.backupAfterWorkout}
+                  onValueChange={(v) => updateSettings({ backupAfterWorkout: v })}
+                  trackColor={{ true: C.blue }}
+                />
+              </View>
+              {data.settings.lastBackupAt && (
+                <Text style={[s.helper, { marginTop: 10 }]}>
+                  Last backup started: {new Date(data.settings.lastBackupAt).toLocaleString()}
+                </Text>
+              )}
+            </View>
+            <Text style={fs.sectionLabel}>DATA</Text>
+            <View style={s.card}>
+              <Menu
+                icon="document-text-outline"
+                title="Import FitNotes CSV"
+                sub="Duplicates are skipped"
+                onPress={importFile}
+              />
+              <Menu
+                icon="share-outline"
+                title="Export backup"
+                sub="Save all local data as JSON"
+                onPress={backup}
+              />
+              <Menu
+                icon="download-outline"
+                title="Restore backup"
+                sub="Replace data from JSON"
+                onPress={restore}
+              />
+            </View>
+          </>
+        )}
         {syncPreview && (
           <View style={s.card}>
             <Menu
               icon="cloud-outline"
-              title="Account sync preview"
+              title="Account & sync"
               sub="Inspect queued changes and conflicts"
               onPress={() => setShowSync(true)}
             />
@@ -343,7 +350,9 @@ export function MoreScreen() {
             onPress={() => setShowRecords(true)}
           />
         </View>
-        <Text style={fs.foot}>PRIVATE · OFFLINE · NO ACCOUNT</Text>
+        <Text style={fs.foot}>
+          {syncPreview ? 'PRIVATE · ACCOUNT SYNC' : 'PRIVATE · OFFLINE · NO ACCOUNT'}
+        </Text>
       </ScrollView>
       <PlateCalculatorModal visible={plateCalculator} onClose={() => setPlateCalculator(false)} />
       {restoreCandidate && (

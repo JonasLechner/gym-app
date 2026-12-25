@@ -312,6 +312,7 @@ export function HistoryScreen({ account }: { account?: AccountHistory } = {}) {
   const [selected, setSelected] = useState(initialDate);
   const [open, setOpen] = useState<string | null>(null);
   const [editWorkout, setEditWorkout] = useState<Workout | null>(null);
+  const [editAccount, setEditAccount] = useState<AccountHistory>();
   const [muscleFilters, setMuscleFilters] = useState<string[]>([]);
   const filterCategories = [
     ...new Set([
@@ -458,7 +459,10 @@ export function HistoryScreen({ account }: { account?: AccountHistory } = {}) {
                       kind="ghost"
                       label="Edit workout"
                       icon="create-outline"
-                      onPress={() => setEditWorkout(w)}
+                      onPress={() => {
+                        setEditAccount(account);
+                        setEditWorkout(w);
+                      }}
                     />
                     <Button
                       kind="danger"
@@ -484,7 +488,7 @@ export function HistoryScreen({ account }: { account?: AccountHistory } = {}) {
         )}
       </ScrollView>
       <HistoryEditModal
-        account={account}
+        account={editAccount}
         workout={editWorkout}
         onClose={() => setEditWorkout(null)}
       />

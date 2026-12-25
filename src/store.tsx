@@ -20,6 +20,13 @@ const initial = createInitialData(ids);
 export type Store = {
   data: AppData;
   ready: boolean;
+  account?: {
+    data: AppData;
+    save: (workout: Workout) => Promise<void>;
+    remove: (id: string) => Promise<void>;
+  };
+  syncStatus?: string;
+  refreshAccount?: () => void;
   createAccountExercise?: (name: string, category: string) => Promise<void>;
   saveWorkout: (w: Workout, webSnapshot?: AppData) => void;
   deleteWorkout: (id: string) => void;

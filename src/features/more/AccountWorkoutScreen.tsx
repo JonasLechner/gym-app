@@ -20,7 +20,11 @@ export function AccountWorkoutScreen({
   inline = false,
   history = false,
   children,
+  syncStatus,
+  refreshAccount,
 }: {
+  syncStatus?: string;
+  refreshAccount?: () => void;
   workspace: Workspace;
   save: (command: SyncCommand) => Promise<void>;
   close: () => void;
@@ -86,6 +90,9 @@ export function AccountWorkoutScreen({
     const scoped: Store = {
       ready: true,
       data,
+      account,
+      syncStatus,
+      refreshAccount,
       createAccountExercise: async (name, category) =>
         save(createAccountExercise(workspace, name, categoryId(category), uuid(), uuid())),
       updateExercise: async (original, changes) => {

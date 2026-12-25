@@ -26,7 +26,7 @@ const tabIcons: Record<Tab, keyof typeof Ionicons.glyphMap> = {
 const accountsEnabled =
   Platform.OS === 'web' && process.env.EXPO_PUBLIC_ACCOUNT_SYNC_PREVIEW === '1';
 function Shell() {
-  const { ready, data } = useStore();
+  const { ready, data, account, syncStatus, refreshAccount } = useStore();
   const [tab, setTab] = useState<Tab>('Workout');
   const restTimer = useRestTimer(ready && data.settings.timerEnabled);
   if (!ready)
@@ -35,8 +35,9 @@ function Shell() {
         <Text style={s.loading}>LIFTNOTES</Text>
       </View>
     );
-  const localWorkout = (
+  const workout = (
     <WorkoutScreen
+      account={account}
       restTimer={restTimer}
       onSaved={() => {
         restTimer.stop();
@@ -48,30 +49,30 @@ function Shell() {
   return (
     <SafeAreaView style={s.screen}>
       <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        {tab === 'Workout' && (accountsEnabled ? <HostedWorkout /> : localWorkout)}
-        {tab === 'History' &&
-          (accountsEnabled ? <HostedWorkout key="history" history /> : <HistoryScreen />)}
-        {tab === 'Exercises' &&
-          (accountsEnabled ? (
-            <HostedWorkout key="exercises">
-              <ExercisesScreen />
-            </HostedWorkout>
-          ) : (
-            <ExercisesScreen />
-          ))}
-        {tab === 'Progress' &&
-          (accountsEnabled ? (
-            <HostedWorkout key="progress">
-              <ProgressScreen />
-            </HostedWorkout>
-          ) : (
-            <ProgressScreen />
-          ))}
+        {syncStatus && (
+          <Text
+            accessibilityLiveRegion="polite"
+            style={[s.rowSub, { textAlign: 'center', padding: 6 }]}
+          >
+            {syncStatus}
+          </Text>
+        )}
+        {tab === 'Workout' && workout}
+        {tab === 'History' && <HistoryScreen account={account} />}
+        {tab === 'Exercises' && <ExercisesScreen />}
+        {tab === 'Progress' && <ProgressScreen />}
         {tab === 'More' && <MoreScreen />}
       </KeyboardAvoidingView>
       <View style={s.tabs}>
         {(Object.keys(tabIcons) as Tab[]).map((t) => (
-          <Pressable key={t} style={s.tab} onPress={() => setTab(t)}>
+          <Pressable
+            key={t}
+            style={s.tab}
+            onPress={() => {
+              if (tab === 'More' && t !== tab) refreshAccount?.();
+              setTab(t);
+            }}
+          >
             <Ionicons name={tabIcons[t]} size={22} color={tab === t ? C.blue : C.muted} />
             <Text style={[s.tabLabel, tab === t && { color: C.blue }]}>{t}</Text>
           </Pressable>
@@ -89,7 +90,17 @@ export default function App() {
   return (
     <GestureHandlerRootView style={s.flex}>
       <StatusBar style="light" />
-      {accountsEnabled ? <AccountGate>{app}</AccountGate> : app}
+      {accountsEnabled ? (
+        <AccountGate>
+          {(id) => (
+            <HostedWorkout accountId={id}>
+              <Shell />
+            </HostedWorkout>
+          )}
+        </AccountGate>
+      ) : (
+        app
+      )}
     </GestureHandlerRootView>
   );
 }

@@ -1,12 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { createAccountOutbox } from '../../accountOutbox';
-import { createAccountApi, uploadQueuedChanges } from '../../accountSync';
-import {
-  accountSessionMarker,
-  readAccountTabCache,
-  writeAccountTabCache,
-} from '../../accountTabCache';
+import { pendingWorkspace } from '../../accountPending';
+import { createAccountApi, uploadQueuedChanges, type SyncCommand } from '../../accountSync';
+import { accountSessionMarker, writeAccountTabCache } from '../../accountTabCache';
 import type { Workspace } from '../../accountWorkspace';
 import { s } from '../../styles';
 import { Button } from '../../ui';
@@ -15,130 +12,112 @@ import { AccountWorkoutScreen } from '../more/AccountWorkoutScreen';
 const api = createAccountApi();
 const outbox = createAccountOutbox();
 
+// One verified account and one server snapshot across all tabs. The local-only StoreProvider
+// is never mounted here. Reloading requires the gate to verify the server session again.
 export function HostedWorkout({
-  history = false,
+  accountId,
   children,
 }: {
-  history?: boolean;
-  children?: React.ReactNode;
+  accountId: string;
+  children: React.ReactNode;
 }) {
-  const [retry, setRetry] = useState(0);
+  const [workspace, setWorkspace] = useState<Workspace>();
+  const [status, setStatus] = useState('Loading account…');
   const [failed, setFailed] = useState(false);
-  const [state, setState] = useState<{ id: string; workspace: Workspace; marker: string | null }>();
-  const [status, setStatus] = useState('Checking account…');
-  const [generation, setGeneration] = useState(0);
-  useEffect(() => {
-    let active = true;
-    function invalidate(event: StorageEvent) {
-      if (event.key === accountSessionMarker) {
-        active = false;
-        setState(undefined);
-        setStatus('Session changed.');
+  const base = useRef<Workspace | undefined>(undefined);
+  const active = useRef(false);
+  const chain = useRef(Promise.resolve());
+  const marker = useRef(window.localStorage.getItem(accountSessionMarker));
+  function current() {
+    return active.current && marker.current === window.localStorage.getItem(accountSessionMarker);
+  }
+  async function displayPending(message: string) {
+    const queue = await outbox.list(accountId);
+    if (!current() || !base.current) return;
+    setWorkspace(pendingWorkspace(base.current, queue));
+    setStatus(
+      queue.some((item) => item.conflictId)
+        ? 'Conflict · Review in More → Account & sync'
+        : queue.length
+          ? `${queue.length} queued · ${message}`
+          : message,
+    );
+  }
+  async function synchronize() {
+    if (!current()) return;
+    setFailed(false);
+    try {
+      const account = await api.session();
+      if (!current() || account.id !== accountId) {
+        if (current()) window.location.reload();
+        return;
       }
-    }
-    window.addEventListener('storage', invalidate);
-    async function load() {
+      let uploadFailed = false;
       try {
-        const marker = window.localStorage.getItem(accountSessionMarker);
-        let account;
-        try {
-          account = await api.session();
-        } catch (reason) {
-          if (reason instanceof TypeError && navigator.onLine === false) {
-            const cached = readAccountTabCache(window.sessionStorage, marker);
-            if (cached && active && marker === window.localStorage.getItem(accountSessionMarker)) {
-              setState({ id: cached.account.id, workspace: cached.workspace, marker });
-              setStatus('Offline account copy');
-              return;
-            }
-          }
-          throw reason;
-        }
-        const { snapshot, workspace } = await api.workspace(account.id);
-        if (!active || marker !== window.localStorage.getItem(accountSessionMarker)) return;
-        try {
-          writeAccountTabCache(window.sessionStorage, account, snapshot, marker);
-        } catch {
-          /* Online editing can still use the durable queue. */
-        }
-        setState({ id: account.id, workspace, marker });
-        setStatus('Account workouts');
+        await uploadQueuedChanges(accountId, outbox, api);
       } catch {
-        if (!active) return;
-        setFailed(true);
-        setStatus('Could not load your account. Check your connection and try again.');
+        uploadFailed = true;
       }
+      if (!current()) return;
+      const fresh = await api.workspace(accountId);
+      if (!current()) return;
+      base.current = fresh.workspace;
+      try {
+        writeAccountTabCache(window.sessionStorage, account, fresh.snapshot, marker.current);
+      } catch {
+        /* The in-memory snapshot still works. */
+      }
+      await displayPending(
+        uploadFailed ? 'Upload failed · Check Account & sync' : 'Account synced',
+      );
+    } catch {
+      if (!current()) return;
+      setFailed(true);
+      setStatus(
+        base.current ? 'Sync paused · Check your connection' : 'Could not load your account.',
+      );
     }
-    void load();
+  }
+  function refresh() {
+    chain.current = chain.current.then(synchronize, synchronize);
+  }
+  useEffect(() => {
+    active.current = true;
+    refresh();
+    function resume() {
+      if (document.visibilityState === 'visible' && navigator.onLine) refresh();
+    }
+    window.addEventListener('online', refresh);
+    document.addEventListener('visibilitychange', resume);
     return () => {
-      active = false;
-      window.removeEventListener('storage', invalidate);
+      active.current = false;
+      window.removeEventListener('online', refresh);
+      document.removeEventListener('visibilitychange', resume);
     };
-  }, [retry]);
-  if (!state)
+  }, [accountId]);
+  async function save(command: SyncCommand) {
+    if (!current()) throw new Error('The active session changed.');
+    await outbox.add(accountId, command);
+    await displayPending(navigator.onLine ? 'Syncing…' : 'Offline');
+    if (navigator.onLine) refresh();
+  }
+  if (!workspace)
     return (
-      <View style={s.card}>
+      <View style={[s.screen, s.center]}>
         <Text style={s.rowTitle}>{status}</Text>
-        {failed && (
-          <Button
-            label="Try again"
-            kind="ghost"
-            onPress={() => {
-              setFailed(false);
-              setStatus('Checking account…');
-              setRetry((value) => value + 1);
-            }}
-          />
-        )}
+        {failed && <Button label="Try again" onPress={refresh} />}
       </View>
     );
   return (
-    <View style={s.flex}>
-      <View style={s.card}>
-        <Text style={s.rowTitle}>{status}</Text>
-      </View>
-      <AccountWorkoutScreen
-        key={`${state.id}:${generation}`}
-        inline
-        history={history}
-        children={children}
-        workspace={state.workspace}
-        close={() => setGeneration((value) => value + 1)}
-        save={async (command) => {
-          if (state.marker !== window.localStorage.getItem(accountSessionMarker))
-            throw new Error('The active session changed.');
-          await outbox.add(state.id, command);
-          setStatus('Change queued · Showing last synced workouts');
-          if (navigator.onLine === false) return;
-          try {
-            const account = await api.session();
-            if (
-              account.id !== state.id ||
-              state.marker !== window.localStorage.getItem(accountSessionMarker)
-            )
-              return;
-            await uploadQueuedChanges(state.id, outbox, api);
-            const queued = await outbox.list(state.id);
-            const { snapshot, workspace } = await api.workspace(state.id);
-            if (state.marker !== window.localStorage.getItem(accountSessionMarker)) return;
-            try {
-              writeAccountTabCache(window.sessionStorage, account, snapshot, state.marker);
-            } catch {
-              /* Sync has already completed. */
-            }
-            setState({ ...state, workspace });
-            setStatus(
-              queued.length
-                ? 'Changes queued · See More for sync status'
-                : command.kind === 'exercise'
-                  ? 'Exercise synced'
-                  : 'Workout synced',
-            );
-          } catch {
-            setStatus('Check sync status in More');
-          }
-        }}
-      />
-    </View>
+    <AccountWorkoutScreen
+      inline
+      workspace={workspace}
+      syncStatus={status}
+      refreshAccount={refresh}
+      close={() => {}}
+      save={save}
+    >
+      {children}
+    </AccountWorkoutScreen>
   );
 }
