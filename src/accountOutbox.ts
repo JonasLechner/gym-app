@@ -88,7 +88,7 @@ export function createAccountOutbox(factory: IDBFactory = globalThis.indexedDB):
           result((request.result as StoredCommand[]).sort((a, b) => a.sequence - b.sequence));
       }),
     add: (accountId, command: SyncCommand) =>
-      transaction<void>('readwrite', (store, _result, abort) => {
+      transaction<void>('readwrite', (store, result, abort) => {
         // Check and insert in one transaction so stale tabs cannot stack edits to one target.
         const request = store.index('byAccount').getAll(accountId);
         request.onsuccess = () => {
@@ -115,7 +115,19 @@ export function createAccountOutbox(factory: IDBFactory = globalThis.indexedDB):
               return;
             }
           }
-          store.add({ accountId, command });
+          const insert = store.add({ accountId, command });
+          insert.onsuccess = () => {
+            const check = store.index('byAccount').getAll(accountId);
+            check.onsuccess = () => {
+              if (
+                !(check.result as StoredCommand[]).some((item) => item.sequence === insert.result)
+              ) {
+                abort(new Error('The saved edit could not be found in the offline queue.'));
+                return;
+              }
+              result();
+            };
+          };
         };
       }),
     acknowledge: (accountId, sequence) =>

@@ -40,15 +40,32 @@ export function ExercisePicker({
   const [newColor, setNewColor] = useState(CATEGORY_COLORS[0]!);
   const [customMode, setCustomMode] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState('All');
-  const categories = [...BUILT_IN_CATEGORIES, ...data.customCategories];
+  const categories = store.createAccountExercise
+    ? data.customCategories
+    : [...BUILT_IN_CATEGORIES, ...data.customCategories];
   const availableCategories = [...new Set(data.exercises.map((e) => e.category))].sort();
   const filtered = data.exercises.filter(
     (e) =>
       (categoryFilter === 'All' || e.category === categoryFilter) &&
       `${e.name} ${e.category}`.toLowerCase().includes(query.toLowerCase()),
   );
-  const create = () => {
-    if (accountData || !query.trim()) return;
+  const [saving, setSaving] = useState(false);
+  const create = async () => {
+    if (accountData || !query.trim() || saving) return;
+    if (store.createAccountExercise) {
+      setSaving(true);
+      try {
+        await store.createAccountExercise(query.trim(), category);
+        setQuery('');
+        setCreating(false);
+        onClose();
+      } catch (reason) {
+        window.alert(reason instanceof Error ? reason.message : 'Could not save exercise.');
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
     if (customMode) {
       if (!newCategory.trim())
         return Alert.alert('Category required', 'Give the new category a name.');
@@ -147,13 +164,15 @@ export function ExercisePicker({
                   <Text style={fs.categoryChoiceText}>{c.name}</Text>
                 </Pressable>
               ))}
-              <Pressable
-                onPress={() => setCustomMode(true)}
-                style={[fs.categoryChoice, customMode && fs.categoryChoiceActive]}
-              >
-                <Ionicons name="add" size={16} color={C.blue} />
-                <Text style={fs.categoryChoiceText}>Add new</Text>
-              </Pressable>
+              {!store.createAccountExercise && (
+                <Pressable
+                  onPress={() => setCustomMode(true)}
+                  style={[fs.categoryChoice, customMode && fs.categoryChoiceActive]}
+                >
+                  <Ionicons name="add" size={16} color={C.blue} />
+                  <Text style={fs.categoryChoiceText}>Add new</Text>
+                </Pressable>
+              )}
             </View>
             {customMode && (
               <View style={fs.customCategory}>
@@ -180,7 +199,7 @@ export function ExercisePicker({
                 </View>
               </View>
             )}
-            <Button label="Create exercise" onPress={create} />
+            <Button label="Create exercise" disabled={saving} onPress={create} />
           </ScrollView>
         )}
         <ScrollView

@@ -331,9 +331,19 @@ export function AccountSyncScreen({ onBack }: { onBack: () => void }) {
               const marker = window.localStorage.getItem(accountSessionMarker);
               await outbox.add(overview.account.id, command);
               const queued = await outbox.list(overview.account.id);
-              if (marker === window.localStorage.getItem(accountSessionMarker)) {
-                setOverview({ ...overview, queued });
+              if (marker !== window.localStorage.getItem(accountSessionMarker)) {
+                throw new Error('The active session changed. Sign in again to check the queue.');
               }
+              if (
+                !queued.some(
+                  (item) => item.command.payload.mutation_id === command.payload.mutation_id,
+                )
+              ) {
+                throw new Error(
+                  'The saved edit is not visible in the offline queue. Your editor has not been closed.',
+                );
+              }
+              setOverview({ ...overview, queued });
             } finally {
               running.current = false;
               setBusy(false);

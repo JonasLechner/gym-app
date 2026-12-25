@@ -24,6 +24,7 @@ import type { AppData, Routine } from '../../types';
 import { confirmAction, Header, showAlert, WeightInput } from '../../ui';
 import { RestoreBackupModal } from './RestoreBackupModal';
 import { AccountSyncScreen } from './AccountSyncScreen';
+import { HostedWorkout } from '../workout/HostedWorkout';
 import { PersonalRecordsScreen } from '../records/PersonalRecordsScreen';
 
 function PlateLoadCard({ title, load }: { title: string; load: PlateLoad }) {
@@ -219,7 +220,10 @@ export function MoreScreen() {
     setRoutines([...data.routines, r]);
     setRoutineName('');
   };
-  if (showRecords) return <PersonalRecordsScreen onBack={() => setShowRecords(false)} />;
+  if (showRecords) {
+    const records = <PersonalRecordsScreen onBack={() => setShowRecords(false)} />;
+    return syncPreview ? <HostedWorkout local={records}>{records}</HostedWorkout> : records;
+  }
   if (syncPreview && showSync) return <AccountSyncScreen onBack={() => setShowSync(false)} />;
   return (
     <>

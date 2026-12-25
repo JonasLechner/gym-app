@@ -10,6 +10,7 @@ import { ExercisesScreen } from './src/features/exercises/ExercisesScreen';
 import { HistoryScreen } from './src/features/history/HistoryScreen';
 import { MoreScreen } from './src/features/more/MoreScreen';
 import { ProgressScreen } from './src/features/progress/ProgressScreen';
+import { HostedWorkout } from './src/features/workout/HostedWorkout';
 import { WorkoutScreen } from './src/features/workout/WorkoutScreen';
 import { useRestTimer } from './src/useRestTimer';
 
@@ -31,21 +32,44 @@ function Shell() {
         <Text style={s.loading}>LIFTNOTES</Text>
       </View>
     );
+  const localWorkout = (
+    <WorkoutScreen
+      restTimer={restTimer}
+      onSaved={() => {
+        restTimer.stop();
+        setTab('History');
+      }}
+    />
+  );
+  const accountsEnabled =
+    Platform.OS === 'web' && process.env.EXPO_PUBLIC_ACCOUNT_SYNC_PREVIEW === '1';
   return (
     <SafeAreaView style={s.screen}>
       <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        {tab === 'Workout' && (
-          <WorkoutScreen
-            restTimer={restTimer}
-            onSaved={() => {
-              restTimer.stop();
-              setTab('History');
-            }}
-          />
-        )}
-        {tab === 'History' && <HistoryScreen />}
-        {tab === 'Exercises' && <ExercisesScreen />}
-        {tab === 'Progress' && <ProgressScreen />}
+        {tab === 'Workout' &&
+          (accountsEnabled ? <HostedWorkout local={localWorkout} /> : localWorkout)}
+        {tab === 'History' &&
+          (accountsEnabled ? (
+            <HostedWorkout key="history" history local={<HistoryScreen />} />
+          ) : (
+            <HistoryScreen />
+          ))}
+        {tab === 'Exercises' &&
+          (accountsEnabled ? (
+            <HostedWorkout key="exercises" local={<ExercisesScreen />}>
+              <ExercisesScreen />
+            </HostedWorkout>
+          ) : (
+            <ExercisesScreen />
+          ))}
+        {tab === 'Progress' &&
+          (accountsEnabled ? (
+            <HostedWorkout key="progress" local={<ProgressScreen />}>
+              <ProgressScreen />
+            </HostedWorkout>
+          ) : (
+            <ProgressScreen />
+          ))}
         {tab === 'More' && <MoreScreen />}
       </KeyboardAvoidingView>
       <View style={s.tabs}>

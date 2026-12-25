@@ -31,8 +31,29 @@ import { workoutDateError } from '../../workoutDays';
 import { DatePickerModal, ExerciseMoveButtons, ExercisePicker } from '../workout/components';
 import { moveExercise, previousCompletedWorkout } from '../workout/workoutEdits';
 
-function HistoryEditModal({ workout, onClose }: { workout: Workout | null; onClose: () => void }) {
-  const { data, saveWorkout } = useStore();
+type AccountHistory = {
+  data: ReturnType<typeof useStore>['data'];
+  save: (workout: Workout) => Promise<void>;
+  remove: (id: string) => Promise<void>;
+};
+function reportFailure(error: unknown) {
+  showAlert(
+    'Could not queue workout change',
+    error instanceof Error ? error.message : String(error),
+  );
+}
+function HistoryEditModal({
+  workout,
+  onClose,
+  account,
+}: {
+  workout: Workout | null;
+  onClose: () => void;
+  account?: AccountHistory;
+}) {
+  const store = useStore();
+  const { saveWorkout } = store;
+  const data = account?.data ?? store.data;
   const persistWorkout = useWorkoutPersistence();
   const [draft, setDraft] = useState<Workout | null>(null);
   const draftScroll = useExerciseOrderScroll(draft?.exercises);
@@ -145,7 +166,14 @@ function HistoryEditModal({ workout, onClose }: { workout: Workout | null; onClo
       showSaveError(error);
       return;
     }
-    if (next.draft) saveWorkout(next);
+    if (account) {
+      try {
+        await account.save(next);
+      } catch (error) {
+        reportFailure(error);
+        return;
+      }
+    } else if (next.draft) saveWorkout(next);
     else {
       const result = await persistWorkout(next);
       if (result.backupError) showAlert('Workout saved, backup failed', String(result.backupError));
@@ -257,11 +285,13 @@ function HistoryEditModal({ workout, onClose }: { workout: Workout | null; onClo
           />
         </ScrollView>
         <ExercisePicker
+          accountData={account?.data}
           visible={exercisePicker}
           onClose={() => setExercisePicker(false)}
           onPick={addExercise}
         />
         <DatePickerModal
+          accountData={account?.data}
           visible={datePicker}
           value={draft.date}
           onClose={() => setDatePicker(false)}
@@ -272,8 +302,10 @@ function HistoryEditModal({ workout, onClose }: { workout: Workout | null; onClo
   );
 }
 
-export function HistoryScreen() {
-  const { data, deleteWorkout, saveWorkout } = useStore();
+export function HistoryScreen({ account }: { account?: AccountHistory } = {}) {
+  const store = useStore();
+  const data = account?.data ?? store.data;
+  const { deleteWorkout, saveWorkout } = store;
   const historyScroll = useExerciseOrderScroll(data.workouts);
   const initialDate = data.workouts[0]?.date ?? today();
   const [month, setMonth] = useState(initialDate.slice(0, 7));
@@ -407,7 +439,9 @@ export function HistoryScreen() {
                               const exercises = moveExercise(w.exercises, e.id, direction);
                               if (exercises !== w.exercises) {
                                 historyScroll.scrollAfterMove(`${w.id}:${e.id}`);
-                                saveWorkout({ ...w, exercises });
+                                if (account)
+                                  void account.save({ ...w, exercises }).catch(reportFailure);
+                                else saveWorkout({ ...w, exercises });
                               }
                             }}
                           />
@@ -431,7 +465,8 @@ export function HistoryScreen() {
                       label="Delete workout"
                       onPress={() =>
                         confirmAction('Delete workout?', 'This cannot be undone.', () => {
-                          deleteWorkout(w.id);
+                          if (account) void account.remove(w.id).catch(reportFailure);
+                          else deleteWorkout(w.id);
                           setOpen(null);
                         })
                       }
@@ -448,7 +483,11 @@ export function HistoryScreen() {
           </View>
         )}
       </ScrollView>
-      <HistoryEditModal workout={editWorkout} onClose={() => setEditWorkout(null)} />
+      <HistoryEditModal
+        account={account}
+        workout={editWorkout}
+        onClose={() => setEditWorkout(null)}
+      />
     </>
   );
 }

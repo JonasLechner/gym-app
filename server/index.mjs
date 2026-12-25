@@ -8,10 +8,14 @@ const required = (name) => {
   return value;
 };
 const origin = required('APP_ORIGIN');
+const redirectUri = new URL('/api/auth/google/callback', origin).href;
+if (process.env.GOOGLE_REDIRECT_URI && process.env.GOOGLE_REDIRECT_URI !== redirectUri) {
+  throw new Error('GOOGLE_REDIRECT_URI must match APP_ORIGIN and the Google callback path.');
+}
 const google = createGoogleSignIn({
   clientId: required('GOOGLE_CLIENT_ID'),
   clientSecret: required('GOOGLE_CLIENT_SECRET'),
-  redirectUri: new URL('/api/auth/google/callback', origin).href,
+  redirectUri,
 });
 const port = Number(process.env.PORT ?? 3000);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid PORT.');

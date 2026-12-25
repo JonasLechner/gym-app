@@ -6,4 +6,8 @@ dist
 dist-test
 _*/
 .env*
+**/.env*
+**/*.env
+**/LiftNotes-backup*.json
+**/FitNotes_Export*.csv
 *.log

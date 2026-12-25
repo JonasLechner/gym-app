@@ -1,5 +1,24 @@
 # Automatic Hostinger deployment
 
+## Account deployment candidate
+
+`accounts.compose.yml` is separate from the automatic deployment. It binds its frontend to
+`127.0.0.1:18083` for smoke testing and does not change public routing. Run it from a checkout of
+the account branch with
+`docker compose -p liftnotes-accounts -f deploy/hostinger/accounts.compose.yml up -d --build`. The
+API requires the private `liftnotes-db-staging` network and two root-managed mode-600 files:
+`/etc/liftnotes/google-oauth.env` and `/etc/liftnotes/account-db.env`. The latter contains
+`DATABASE_URL` for the restricted `liftnotes_app` login, using the Docker hostname
+`liftnotes-pg-staging` and database `liftnotes_staging`. URL-encode the password if needed. The
+OAuth callback must match the configured public HTTPS origin exactly. Do not print resolved Compose
+configuration or container environments; they may contain credentials.
+
+Before routing public traffic, verify `curl -i http://127.0.0.1:18083/api/auth/session` returns
+`401` with `Cache-Control: no-store`. Verify that the edge proxy does not log OAuth callback query
+strings and that the previous frontend routing can be restored. Do not clear browser site data:
+existing workouts remain in the local-only store and account import requires an explicit action. The
+standard Hostinger and GitHub Pages builds leave the account preview flag off.
+
 Every push to `main` triggers **Deploy to Hostinger**. The VPS fetches that commit, builds the
 root-hosted app, recreates only the existing LiftNotes service, and checks its HTTPS response. If
 startup or the check fails, it restores the previous image and reports a failed deployment.
